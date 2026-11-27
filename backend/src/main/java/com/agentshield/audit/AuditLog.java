@@ -132,6 +132,17 @@ public class AuditLog {
     @Column(name = "risk_engine_available")
     private Boolean riskEngineAvailable;
 
+    /**
+     * The policy version that decided (V15); 0 is the bundled fail-safe default. NULL when the policy did not
+     * decide (authorization or inspection denial, output inspection, approval claim) and on rows before V15.
+     */
+    @Column(name = "policy_version")
+    private Integer policyVersion;
+
+    /** The id of the deciding policy rule, "default" when none matched (V15). NULL exactly when policyVersion is. */
+    @Column(name = "policy_rule_id", length = 64)
+    private String policyRuleId;
+
     /** Set only on an approval-claim row (V14): the request id of the original, held request. */
     @Column(name = "claimed_request_id")
     private UUID claimedRequestId;
@@ -366,6 +377,22 @@ public class AuditLog {
         this.riskEngineAvailable = riskEngineAvailable;
     }
 
+    public Integer getPolicyVersion() {
+        return policyVersion;
+    }
+
+    public void setPolicyVersion(Integer policyVersion) {
+        this.policyVersion = policyVersion;
+    }
+
+    public String getPolicyRuleId() {
+        return policyRuleId;
+    }
+
+    public void setPolicyRuleId(String policyRuleId) {
+        this.policyRuleId = policyRuleId;
+    }
+
     public UUID getClaimedRequestId() {
         return claimedRequestId;
     }
@@ -428,6 +455,8 @@ public class AuditLog {
         private RiskTier riskEngineTier;
         private Boolean riskEngineAvailable;
         private UUID claimedRequestId;
+        private Integer policyVersion;
+        private String policyRuleId;
         private Instant timestamp;
 
         public Builder id(UUID id) {
@@ -553,6 +582,13 @@ public class AuditLog {
             return this;
         }
 
+        /** The deciding policy version and rule (V15). Both null when the policy did not decide. */
+        public Builder policy(Integer policyVersion, String policyRuleId) {
+            this.policyVersion = policyVersion;
+            this.policyRuleId = policyRuleId;
+            return this;
+        }
+
         public Builder claimedRequestId(UUID claimedRequestId) {
             this.claimedRequestId = claimedRequestId;
             return this;
@@ -566,6 +602,8 @@ public class AuditLog {
             log.setRiskEngineTier(riskEngineTier);
             log.setRiskEngineAvailable(riskEngineAvailable);
             log.setClaimedRequestId(claimedRequestId);
+            log.setPolicyVersion(policyVersion);
+            log.setPolicyRuleId(policyRuleId);
             return log;
         }
     }

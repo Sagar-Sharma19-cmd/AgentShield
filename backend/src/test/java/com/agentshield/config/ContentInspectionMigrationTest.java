@@ -57,12 +57,13 @@ class ContentInspectionMigrationTest {
     void cleanDatabase() {
         DriverManagerDataSource dataSource = new DriverManagerDataSource(
                 "jdbc:h2:mem:v13_clean_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
-        assertEquals(14, flyway(dataSource, "latest").migrate().migrationsExecuted);
+        assertEquals(15, flyway(dataSource, "latest").migrate().migrationsExecuted);
     }
 
     private static Flyway flyway(DriverManagerDataSource dataSource, String target) {
         return Flyway.configure().dataSource(dataSource).locations("classpath:db/migration")
-                .placeholders(Map.of("json_type", "JSON")).target(target).load();
+                .placeholders(Map.of("json_type", "JSON", "one_active_policy_index",
+                        "CREATE INDEX idx_policy_versions_one_active ON policy_versions (status)")).target(target).load();
     }
 
     private static UUID insertAudit(JdbcTemplate jdbc, String escalatedBy, String trajectoryTier) {

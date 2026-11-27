@@ -86,7 +86,12 @@
             <optional>true</optional>
         </dependency>
 
-        <!-- Testing -->
+        <!-- YAML policies (P1). Version managed by Spring Boot; parsed with SafeConstructor and compose only. -->
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+        </dependency>
+
         <!-- Signed one-time decision tokens (HS256 JWT), Phase E1 -->
         <dependency>
             <groupId>com.nimbusds</groupId>
@@ -94,6 +99,7 @@
             <version>9.37.3</version>
         </dependency>
 
+        <!-- Testing -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

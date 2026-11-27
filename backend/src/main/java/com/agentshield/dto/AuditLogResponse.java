@@ -33,6 +33,8 @@ import java.util.UUID;
  * (null when it was not consulted; available false when it did not answer and the gateway failed safe to HIGH).
  * effectiveRiskScore is derived: the highest of riskScore, riskEngineScore and trajectoryScore, the score that
  * drove the decision. claimedRequestId is set only on an approval-claim row and names the original request.
+ *
+ * V15: policyVersion and policyRuleId name the policy version and rule that decided (null when the policy did not).
  */
 public record AuditLogResponse(
         UUID id,
@@ -68,7 +70,11 @@ public record AuditLogResponse(
         /** False when the Risk Engine did not answer and the gateway failed safe; null when not consulted (V14). */
         Boolean riskEngineAvailable,
         /** Set only on an approval-claim row: the original request's id (V14). */
-        UUID claimedRequestId
+        UUID claimedRequestId,
+        /** Policy version that decided (V15); 0 = bundled fail-safe default; null when the policy did not decide. */
+        Integer policyVersion,
+        /** Deciding policy rule id, "default" when no rule matched (V15); null when the policy did not decide. */
+        String policyRuleId
 ) {
     public static AuditLogResponse from(AuditLog log) {
         return new AuditLogResponse(log.getId(), log.getRequestId(), log.getAgentId(), log.getSessionId(),
@@ -78,6 +84,7 @@ public record AuditLogResponse(
                 log.getTimestamp(), log.getTrajectoryScore(), log.getTrajectoryTier(), log.getTrajectoryReason(),
                 log.getEscalatedBy(), log.getInspectionVerdict(), log.getInspectionFindings(),
                 log.getEffectiveRiskScore(), log.getRiskEngineScore(), log.getRiskEngineTier(),
-                log.getRiskEngineAvailable(), log.getClaimedRequestId());
+                log.getRiskEngineAvailable(), log.getClaimedRequestId(), log.getPolicyVersion(),
+                log.getPolicyRuleId());
     }
 }

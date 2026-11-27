@@ -1,6 +1,9 @@
 package com.agentshield.config;
 
 import com.agentshield.dto.ErrorResponse;
+import com.agentshield.dto.PolicyErrorResponse;
+import com.agentshield.policy.PolicyInvariantViolationException;
+import com.agentshield.policy.PolicyValidationException;
 import com.agentshield.exception.AgentNotActiveException;
 import com.agentshield.exception.ConflictException;
 import com.agentshield.exception.DecisionTokenForbiddenException;
@@ -22,6 +25,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -116,6 +120,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidArgumentsException.class)
     public ResponseEntity<ErrorResponse> handleInvalidArguments(InvalidArgumentsException ex) {
         return error(HttpStatus.BAD_REQUEST, "Bad Request", ex.getMessage());
+    }
+
+    /** A policy document that does not validate: every error with its line number (P1). */
+    @ExceptionHandler(PolicyValidationException.class)
+    public ResponseEntity<PolicyErrorResponse> handlePolicyValidation(PolicyValidationException ex) {
+        return ResponseEntity.unprocessableEntity().body(new PolicyErrorResponse(Instant.now(),
+                HttpStatus.UNPROCESSABLE_ENTITY.value(), "Unprocessable Entity", ex.getMessage(), ex.errors(), List.of()));
+    }
+
+    /** Activation or rollback refused: the invariant results, with each failing case (P1). */
+    @ExceptionHandler(PolicyInvariantViolationException.class)
+    public ResponseEntity<PolicyErrorResponse> handlePolicyInvariants(PolicyInvariantViolationException ex) {
+        return ResponseEntity.unprocessableEntity().body(new PolicyErrorResponse(Instant.now(),
+                HttpStatus.UNPROCESSABLE_ENTITY.value(), "Unprocessable Entity", ex.getMessage(), List.of(), ex.results()));
     }
 
     @ExceptionHandler(AgentNotActiveException.class)

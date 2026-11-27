@@ -133,6 +133,7 @@ Full API reference: [`docs/api-design.md`](docs/api-design.md).
 | E1 | ✅ Complete | Signed one-time decision tokens (HS256) on ALLOW and claimed approvals, `POST /api/v1/gateway/decisions/redeem`, shared Python SDK (`sdk/python`) and a real command guard (`guard/`) that runs a command only after redeem. Still cooperative: a command run without the guard is not stopped |
 | E2 | ✅ Complete | Real Jenkins pipeline (`Jenkinsfile`, `ci/jenkins/`): build, test, push to a local registry (human review), deploy staging and smoke test, each command run through `agentshield-guard`; ATTACK parameter shows a policy DENY. Console CI/CD page shows real runs |
 | M1 | ✅ Complete | MCP proxy (`mcp-proxy/`): a stdio MCP server that puts the official filesystem MCP server behind AgentShield for Claude Code / Claude Desktop. Path canonicalization, evaluate, review wait and claim, redeem, then output inspection; fails closed. Console labels `mcp-` sessions "MCP proxy". See `docs/mcp-proxy.md`. Cooperative, like the guard |
+| P1 | ✅ Complete (branch `feature/real-enforcement`) | Policies as code: versioned YAML policies in the database (V15), admin API to draft, dry-run, activate and roll back without a restart, guard-rail invariants, fail-safe bundled default, policy version and rule id on every audit row. Seed version 1 = the original rules. See `docs/policies.md`. No console UI yet |
 | Phase 7 | 🔲 Planned | Full Docker Compose local deployment |
 
 ---

@@ -273,6 +273,10 @@ export interface AuditLogResponse {
   riskEngineAvailable?: boolean | null;
   /** Set only on an "approval claimed" row: the request id of the original, held request (V14). */
   claimedRequestId?: string | null;
+  /** Policy version that decided (V15); 0 = bundled fail-safe default. Null when the policy did not decide. */
+  policyVersion?: number | null;
+  /** Deciding policy rule id, "default" when no rule matched (V15). Null when the policy did not decide. */
+  policyRuleId?: string | null;
   timestamp: string;
 }
 

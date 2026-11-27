@@ -51,6 +51,8 @@ import java.util.UUID;
  *    never persisted, logged or echoed; only redacted findings and (for tokens and reviews) a SHA-256.
  * 2. PolicyEngine (resource/action risk) — runs only for authorized requests and can only
  *    ALLOW, REVIEW or DENY what authorization already permitted; it can never grant access.
+ *    The rules are the ACTIVE versioned YAML policy (P1, docs/policies.md). The engine is read once per request,
+ *    so one policy version decides it; that version and the deciding rule id are written to the audit row.
  *    A policy DENY is final — the Risk Engine is not consulted (it could not downgrade it anyway).
  * 3. RiskEngineClient — consulted only when the policy decision is ALLOW or REVIEW. Its risk
  *    tier can only escalate that decision (see DecisionEscalator); it can never grant or
@@ -136,7 +138,8 @@ public class GatewayService {
                     null, timestamp), inspection);
         }
 
-        // 2. Evaluate security policy rules for the authorized request
+        // 2. Evaluate security policy rules for the authorized request. One snapshot: the result carries the policy
+        //    version and rule id that decided, and the escalation steps below keep them (toBuilder).
         PolicyEvaluationResult policyResult = policyEngine.evaluate(request);
 
         if (policyResult.getDecision() == DecisionType.DENY) {
@@ -258,11 +261,9 @@ public class GatewayService {
         if (inspectedDecision == policyResult.getDecision()) {
             return policyResult;
         }
-        return PolicyEvaluationResult.builder()
+        return policyResult.toBuilder()
                 .decision(inspectedDecision)
                 .reason(policyResult.getReason() + InspectionReasons.reviewNote(inspection))
-                .riskScore(policyResult.getRiskScore())
-                .resourceSensitivity(policyResult.getResourceSensitivity())
                 .build();
     }
 
@@ -292,11 +293,9 @@ public class GatewayService {
         }
         String escalationNote = " Escalated to " + finalDecision + " by trajectory analysis (score "
                 + trajectory.score() + ", " + trajectory.tier() + "): " + trajectory.reason();
-        return PolicyEvaluationResult.builder()
+        return base.toBuilder()
                 .decision(finalDecision)
                 .reason(base.getReason() + escalationNote)
-                .riskScore(base.getRiskScore())
-                .resourceSensitivity(base.getResourceSensitivity())
                 .build();
     }
 
@@ -310,11 +309,9 @@ public class GatewayService {
                 + riskAssessment.riskTier()
                 + (riskAssessment.engineAvailable() ? "" : ", " + riskAssessment.reason())
                 + ").";
-        return PolicyEvaluationResult.builder()
+        return policyResult.toBuilder()
                 .decision(finalDecision)
                 .reason(policyResult.getReason() + escalationNote)
-                .riskScore(policyResult.getRiskScore())
-                .resourceSensitivity(policyResult.getResourceSensitivity())
                 .build();
     }
 

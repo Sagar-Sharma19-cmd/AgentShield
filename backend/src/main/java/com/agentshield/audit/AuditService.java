@@ -94,6 +94,8 @@ public class AuditService {
     /**
      * As above, plus the Risk Engine result (V14): its score, tier and whether it answered. Null means the engine
      * was not consulted. {@code result.getRiskScore()} stays the policy score; the effective score is derived.
+     * The deciding policy version and rule id (V15) come from {@code result}; both are null when the policy did not
+     * decide (authorization or inspection denial).
      */
     @Transactional
     public AuditLog recordEvaluation(EvaluationRequest request,
@@ -131,6 +133,7 @@ public class AuditService {
                 .inspectionVerdict(inspection.verdict())
                 .inspectionFindings(inspection.findingsOrNull())
                 .riskEngine(riskAssessment)
+                .policy(result.getPolicyVersion(), result.getRuleId())
                 .timestamp(timestamp)
                 .build();
 

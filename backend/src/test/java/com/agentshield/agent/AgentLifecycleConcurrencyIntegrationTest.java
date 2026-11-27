@@ -62,7 +62,10 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect",
         "spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect",
         // The test profile sets JSON for H2; PostgreSQL gets jsonb like production (V13).
-        "spring.flyway.placeholders.json_type=jsonb"
+        "spring.flyway.placeholders.json_type=jsonb",
+        // PostgreSQL gets the partial unique index on the one ACTIVE policy version, like production (V15).
+        "spring.flyway.placeholders.one_active_policy_index=CREATE UNIQUE INDEX idx_policy_versions_one_active "
+                + "ON policy_versions (status) WHERE status = 'ACTIVE'"
 })
 @ActiveProfiles("test")
 @EnabledIfEnvironmentVariable(named = "AGENTSHIELD_PG_TEST_URL", matches = ".+")

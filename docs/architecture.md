@@ -100,7 +100,10 @@ com.agentshield.permission  — AgentToolPermission entity + repository, Permiss
                               PermissionController, PermissionEngine, AuthorizationDecision
 com.agentshield.security    — SecurityConfig (filter chains), Agent/Admin API key filters,
                               AgentApiKeyAuthenticator, ApiKeyGenerator, ApiKeyHasher, AuthenticatedAgent
-com.agentshield.policy      — PolicyEngine & deterministic risk baseline
+com.agentshield.policy      — Policies as code (P1): PolicyParser (YAML -> CompiledPolicy), PolicyEngine
+                              (active snapshot in an AtomicReference), PolicyInvariants (guard rails),
+                              PolicyService / PolicyController (drafts, dry-run test, activate, rollback),
+                              PolicyVersion / PolicyActivation entities. See docs/policies.md
 com.agentshield.riskengine  — RiskEngineClient / HttpRiskEngineClient (calls the Python Risk Engine),
                               RiskAssessment, RiskFactor, RiskAssessmentRecord/Repository/Service
                               (risk_assessments persistence)
@@ -199,8 +202,8 @@ environment — means a leaked database dump alone cannot be used to verify cand
 
 ### Admin API key
 
-`/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**` and
-`/api/v1/audit/**` require `X-Admin-API-Key`. The configured key is compared as a SHA-256
+`/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**`,
+`/api/v1/audit/**` and `/api/v1/policies/**` require `X-Admin-API-Key`. The configured key is compared as a SHA-256
 digest with `MessageDigest.isEqual` (constant time, length-independent). Agent keys are never
 accepted on admin endpoints, and the admin key is never accepted on the gateway.
 
@@ -209,7 +212,7 @@ accepted on admin endpoints, and the admin key is never accepted on the gateway.
 | Order | Paths | Credential | Role |
 |-------|-------|-----------|------|
 | 1 | `/api/v1/gateway/**` | agent API key | `ROLE_AGENT` |
-| 2 | `/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**`, `/api/v1/audit/**` | admin API key | `ROLE_ADMIN` |
+| 2 | `/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**`, `/api/v1/audit/**`, `/api/v1/policies/**` | admin API key | `ROLE_ADMIN` |
 | 3 | `/actuator/health`, `/actuator/info`, `/error` | none | public |
 | 3 | everything else | — | denied |
 
@@ -300,7 +303,7 @@ Authentication happens first, in the Spring Security filter. Authorization is th
 | 8 | All checks pass | `AUTHORIZED` | → continue to content inspection |
 | 8a | Content inspection (V13; V13.1: the resource on every request, plus `arguments` when sent): a secret | `AUTHORIZED` | **DENY** (`escalatedBy = INSPECTION`, risk 90; Policy, Risk Engine and trajectory not consulted; no decision token) |
 | 8b | Content inspection: personal data or prompt injection | `AUTHORIZED` | Raises a policy ALLOW to **REVIEW** (`escalatedBy = INSPECTION`); a policy REVIEW/DENY keeps its own attribution |
-| 9 | Policy: dangerous resource/action (secrets, prod DELETE) | `AUTHORIZED` | **DENY** (Risk Engine not consulted) |
+| 9 | Policy (the ACTIVE versioned YAML policy, P1): dangerous resource/action (secrets, prod DELETE) | `AUTHORIZED` | **DENY** (Risk Engine not consulted) |
 | 10 | Policy: potentially risky (non-prod DELETE, EXECUTE, EXTERNAL_REQUEST) | `AUTHORIZED` | **REVIEW** → Risk Engine may escalate to DENY |
 | 11 | Otherwise | `AUTHORIZED` | **ALLOW** → Risk Engine may escalate to REVIEW/DENY |
 | 12 | Final decision is not DENY: trajectory tier HIGH/CRITICAL on an ALLOW | `AUTHORIZED` | **ALLOW → REVIEW** (trajectory escalation; never DENY). See [Trajectory Analysis](#trajectory-analysis) |
@@ -308,6 +311,11 @@ Authentication happens first, in the Spring Security filter. Authorization is th
 
 Key properties:
 
+- **Policies are versioned YAML (P1).** Rows 9–11 describe the seeded policy (version 1, the original Java rules,
+  identical outcomes). An admin can change the rules through `/api/v1/policies` without a restart; activation is
+  refused if a guard-rail invariant fails. Each audit row records the deciding `policy_version` and
+  `policy_rule_id`. Content inspection (8a/8b) is a separate step and is not part of the YAML. See
+  [`docs/policies.md`](policies.md).
 - **The PolicyEngine is never consulted for unauthorized requests**, so it cannot override a missing permission. It can only tighten (REVIEW / DENY) what authorization already permitted.
 - **The Risk Engine is never consulted after a DENY** (from either PermissionEngine or PolicyEngine) — see [Risk Engine Integration](#risk-engine-integration). It can only escalate an ALLOW or REVIEW, never grant or downgrade.
 - **Trajectory analysis is also escalate-only.** It runs after the Risk Engine, only when the decision is not already DENY. It can change an ALLOW to REVIEW and nothing else. It never produces DENY and never downgrades a decision. See [Trajectory Analysis](#trajectory-analysis).
@@ -636,6 +644,7 @@ Each gateway evaluation writes one `audit_logs` row containing the original requ
 | `authorization_reason` | Human-readable reason from `PermissionEngine` |
 | `trajectory_score` / `trajectory_tier` / `trajectory_reason` | Trajectory signal (V9). NULL means not evaluated. See [Trajectory Analysis](#trajectory-analysis) |
 | `escalated_by` | `NONE`, `RISK_ENGINE` or `TRAJECTORY` (V9). NULL means not recorded (rows written before V9) |
+| `policy_version` / `policy_rule_id` | The policy version and rule that decided (V15). `default` when no rule matched; version 0 is the bundled fail-safe default. Both NULL when the policy did not decide (authorization or inspection denial, output inspection, approval claim) and on rows before V15 |
 
 The new columns are nullable, so rows written before Milestone 1B remain valid. No credentials or secrets are stored.
 
@@ -721,10 +730,15 @@ GET /api/v1/audit?agentId=&decision=&authorizationResult=&from=&to=&page=&size=
 
 | V14 | `V14__add_audit_risk_engine_available.sql` | M1.1: `audit_logs.risk_engine_score`, `risk_engine_tier`, `risk_engine_available` (the Risk Engine's own result; all three NULL when it was not consulted, CHECK that they are set together) and `claimed_request_id` (set only on an "approval claimed" row, indexed). Backfill: the Risk Engine columns from `risk_assessments` for the same `request_id` |
 
-- **Reserved:** V15 is reserved for the ML risk model (moved from V14 in M1.1). V16–V18 are reserved for the resource-impact design (`docs/resource-impact-design.md`, M3.4 Stage 0; planned as V10–V12, then V11–V13, then V12–V14, then V15–V17, and moved each time a later phase took a number). They are design only, and no migration file exists for them yet.
+| V15 | `V15__add_policy_versions.sql` | Policies as code (P1): `policy_versions` (version unique, YAML, sha256, status DRAFT/ACTIVE/ARCHIVED, note, created_by, timestamps), `policy_activations` (from/to version with foreign keys, activated_by, kind ACTIVATE/ROLLBACK), `audit_logs.policy_version` and `policy_rule_id` (CHECK: set together). Exactly one ACTIVE version: a partial unique index on PostgreSQL, supplied through the Flyway placeholder `one_active_policy_index` (a plain index on H2, which has no partial indexes; `PolicyService` enforces it on both). Seed: version 1 = `policies/default-policy.yaml`, ACTIVE |
+
+- **Reserved:** V16 is reserved for the ML risk model (moved from V14 in M1.1, then from V15 in P1). V17–V19 are reserved for the resource-impact design (`docs/resource-impact-design.md`, M3.4 Stage 0; planned as V10–V12, then V11–V13, then V12–V14, then V15–V17, then V16–V18, and moved each time a later phase took a number). They are design only, and no migration file exists for them yet.
 
 - `spring.jpa.hibernate.ddl-auto=validate` everywhere, **including tests**: the H2 test database is built by the same migrations, so any drift between entities and SQL fails the build.
-- Scripts use portable SQL that runs on both PostgreSQL and H2.
+- Scripts use portable SQL that runs on both PostgreSQL and H2. Where the two differ, a Flyway placeholder
+  carries the difference: `json_type` (V13, `jsonb` / `JSON`) and `one_active_policy_index` (V15). Both are set in
+  `application.properties` and overridden in `application-test.properties`; a standalone `Flyway.configure()` in
+  a test must pass both.
 - Enum columns have CHECK constraints. **Adding an enum value requires a new migration** that drops and re-creates the constraint (see V3).
 - **Upgrading a database created before Flyway** (by the old `ddl-auto=update`): start once with `SPRING_FLYWAY_BASELINE_ON_MIGRATE=true`. Flyway records the existing schema as V1 and applies V2+. Existing agents have no API key after the upgrade — issue one with `POST /api/v1/agents/{id}/rotate-key`. Without the flag, startup fails with a clear message and changes nothing.
 
@@ -750,7 +764,11 @@ GET /api/v1/audit?agentId=&decision=&authorizationResult=&from=&to=&page=&size=
 - `/actuator/health` is public and shows component details (`show-details=always`).
 - Permissions cannot be edited in place; revoke (DELETE) and re-grant to change them.
 - Permissions are per (agent, tool, action) — no resource-path scoping yet (e.g. "READ only under `src/`").
-- PolicyEngine rules are hard-coded, not data-driven.
+- Policy rules are data (P1), but they match only on action, tool and resource string (not agent, session,
+  arguments or time). The guard-rail invariants are checked on fixed sample requests, not proven for every
+  resource. An activation changes only the backend instance that handled it until the others restart. Draft
+  creation and edits are not in an admin audit trail (activations and rollbacks are, in `policy_activations`).
+  See [`docs/policies.md`](policies.md#limitations).
 - The Risk Engine's own scoring is deterministic/rule-based (Phase 1); it is not a trained
   model, and it has no knowledge of agent history, request frequency, or session/trajectory
   context — each request is scored independently. See `docs/risk-engine.md`.
