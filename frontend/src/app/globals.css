@@ -247,3 +247,57 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Brand night: the public landing page and the sign-in / setup pages. Used together with `.dark`, so every
+ * shadcn component inside gets the dark map; this only deepens the surfaces to the brand background #07080D
+ * and themes the browser surfaces (selection, caret, scrollbar). Console pages never carry this class.
+ */
+.brand-night {
+  /* 60-30-10: 60 % Midnight Ink, 30 % Bone (text, the light section), 10 % Electric Violet (accent only). */
+  --ink: #07080d;
+  --bone: #ece8e1;
+  --violet: #7b2cff;
+  --violet-soft: #a78bfa;
+  --background: var(--ink);
+  --foreground: var(--bone);
+  --card: oklch(0.17 0.012 285 / 70%);
+  --card-foreground: var(--bone);
+  --popover: oklch(0.19 0.012 285);
+  --popover-foreground: var(--bone);
+  --border: oklch(0.93 0.01 80 / 9%);
+  --input: oklch(0.93 0.01 80 / 13%);
+  --primary: var(--violet); /* Bone or white text on it is 5.8:1 */
+  --primary-foreground: #ffffff;
+  --ring: var(--violet-soft);
+  --muted-foreground: oklch(0.93 0.01 80 / 62%);
+  background-color: var(--ink);
+  color: var(--foreground);
+  caret-color: var(--violet-soft);
+  scrollbar-color: oklch(0.93 0.01 80 / 16%) transparent;
+}
+.brand-night ::selection {
+  background: oklch(0.52 0.27 293 / 45%);
+  color: #fff;
+}
+html:has(.brand-night-landing) {
+  scroll-behavior: smooth;
+  background-color: #07080d;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(.brand-night-landing) {
+    scroll-behavior: auto;
+  }
+}
+/* Glass card on the brand background (sign-in, setup, admin-key panel): a real blur over the grid and glow. */
+.brand-night [data-slot="card"] {
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    0 1px 0 0 oklch(1 0 0 / 6%) inset,
+    0 24px 60px -24px oklch(0 0 0 / 70%);
+}
+/* Links and text in the primary colour need the lighter indigo on the night background (AA on #07080D). */
+.brand-night .text-primary {
+  color: var(--violet-soft);
+}

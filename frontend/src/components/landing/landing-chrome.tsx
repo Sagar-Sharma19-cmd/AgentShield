@@ -1,64 +1,43 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
-import { LogoMark } from "@/components/shell/logo-mark";
+import { ArrowRight, ArrowUpRight, Braces, Container, Database, Menu, Plug, Workflow, X, type LucideIcon } from "lucide-react";
+import { BrandLockup, BrandMark } from "@/components/brand/brand-mark";
 import { Button } from "@/components/ui/button";
-import { LANDING_SECTION_LABELS, LANDING_SECTIONS, SOURCE_URL, type LandingSection } from "@/lib/landing/content";
+import { INTEGRATIONS, PROOF_POINTS, SOURCE_URL } from "@/lib/landing/welcome";
 import { cn } from "@/lib/utils";
+import { Accent, CornerLabel, Reveal, SectionTitle, SHELL } from "./landing-ui";
 
-/** Hairline column guides behind the content (4 columns), hidden at 900 px and below. */
-export function ColumnGuides() {
-  return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[1] max-[900px]:hidden">
-      <div className="mx-auto grid h-full max-w-[1440px] grid-cols-4 px-6 md:px-10">
-        {[0, 1, 2, 3].map((column) => (
-          <div key={column} className={cn("border-l border-foreground/[0.07]", column === 3 && "border-r")} />
-        ))}
-      </div>
-    </div>
-  );
-}
+const NAV_LINKS = [
+  { href: "#product", label: "Product" },
+  { href: "#how-it-works", label: "How it works" },
+  { href: "#integrations", label: "Integrations" },
+] as const;
 
-/** Faint paper grid for the page background (both themes; the lines use the border token). */
-export function PaperGrid() {
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 opacity-60 dark:opacity-40"
-      style={{
-        backgroundImage:
-          "linear-gradient(to right, var(--border) 1px, transparent 1px), linear-gradient(to bottom, var(--border) 1px, transparent 1px)",
-        backgroundSize: "48px 48px",
-        maskImage: "radial-gradient(ellipse at 60% 40%, black 30%, transparent 85%)",
-      }}
-    />
-  );
-}
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A78BFA]";
 
-export function LandingNav({ active }: { active: LandingSection }) {
+/** Sticky glass navigation. Below md the links fold into a disclosure menu. */
+export function LandingNav() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   return (
-    <header className="fixed inset-x-0 top-0 z-30 border-b border-border bg-background/80 backdrop-blur-md">
-      <nav aria-label="Primary" className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-4 px-6 md:px-10">
-        <Link
-          href="/welcome"
-          className="flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          <LogoMark className="size-6 text-primary" />
-          <span className="font-heading text-base font-semibold tracking-tight">AgentShield</span>
+    <header className="sticky top-0 z-40 border-b border-[#ECE8E1]/[0.07] bg-[#07080D]/70 backdrop-blur-xl backdrop-saturate-150">
+      <nav aria-label="Primary" className={cn(SHELL, "flex h-16 items-center justify-between gap-4")}>
+        <Link href="/welcome" className={cn("flex min-h-11 items-center rounded-md", FOCUS)}>
+          <BrandLockup markClassName="size-7" />
         </Link>
         <ul className="hidden items-center gap-1 md:flex">
-          {LANDING_SECTIONS.map((section) => (
-            <li key={section}>
-              <a
-                href={`#${section}`}
-                aria-current={active === section ? "true" : undefined}
-                className={cn(
-                  "rounded-md px-3 py-1.5 font-mono text-[0.6875rem] tracking-[0.12em] uppercase transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                  active === section ? "text-foreground underline decoration-2 underline-offset-[6px]" : "text-muted-foreground",
-                )}
-              >
-                {LANDING_SECTION_LABELS[section]}
+          {NAV_LINKS.map((link) => (
+            <li key={link.href}>
+              <a href={link.href} className={cn("inline-flex min-h-11 items-center rounded-md px-3 text-sm text-[#ECE8E1]/70 transition-colors hover:text-[#ECE8E1]", FOCUS)}>
+                {link.label}
               </a>
             </li>
           ))}
@@ -67,75 +46,185 @@ export function LandingNav({ active }: { active: LandingSection }) {
               href={SOURCE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-md px-3 py-1.5 font-mono text-[0.6875rem] tracking-[0.12em] text-muted-foreground uppercase hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className={cn("inline-flex min-h-11 items-center gap-1 rounded-md px-3 text-sm text-[#ECE8E1]/70 transition-colors hover:text-[#ECE8E1]", FOCUS)}
             >
-              Source<span className="sr-only"> (opens in a new tab)</span>
+              Docs
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+              <span className="sr-only"> on GitHub (opens in a new tab)</span>
             </a>
           </li>
         </ul>
-        <Button asChild size="sm">
-          <Link href="/">
-            Open console
-            <ArrowRight aria-hidden="true" />
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button asChild size="sm" className="h-9 px-4">
+            <Link href="/login">Sign in</Link>
+          </Button>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls="landing-menu"
+            onClick={() => setOpen((value) => !value)}
+            className={cn("inline-flex size-11 cursor-pointer items-center justify-center rounded-md text-[#ECE8E1]/80 hover:text-[#ECE8E1] md:hidden", FOCUS)}
+          >
+            {open ? <X aria-hidden="true" className="size-5" /> : <Menu aria-hidden="true" className="size-5" />}
+            <span className="sr-only">{open ? "Close menu" : "Open menu"}</span>
+          </button>
+        </div>
       </nav>
+      {open ? (
+        <div id="landing-menu" className="border-t border-[#ECE8E1]/[0.07] md:hidden">
+          <ul className={cn(SHELL, "flex flex-col py-2")}>
+            {NAV_LINKS.map((link) => (
+              <li key={link.href}>
+                <a href={link.href} onClick={() => setOpen(false)} className={cn("flex min-h-11 items-center rounded-md text-base text-[#ECE8E1]/85", FOCUS)}>
+                  {link.label}
+                </a>
+              </li>
+            ))}
+            <li>
+              <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer" className={cn("flex min-h-11 items-center gap-1 rounded-md text-base text-[#ECE8E1]/85", FOCUS)}>
+                Docs on GitHub
+                <ArrowUpRight aria-hidden="true" className="size-4" />
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      ) : null}
     </header>
   );
 }
 
-/**
- * Right-rail section indicator, from 1200 px up (below that it would sit on the robot). The active section
- * has a longer bar and aria-current, not only a colour.
- */
-export function SectionRail({ active }: { active: LandingSection }) {
+const INTEGRATION_ICONS: Record<string, LucideIcon> = {
+  Jenkins: Workflow,
+  "Claude / MCP": Plug,
+  Docker: Container,
+  PostgreSQL: Database,
+  "Python SDK": Braces,
+};
+
+export function Integrations() {
   return (
-    <nav aria-label="Sections" className="fixed top-1/2 right-6 z-20 -translate-y-1/2 max-[1199px]:hidden">
-      <ol className="flex flex-col items-end gap-3">
-        {LANDING_SECTIONS.map((section, index) => {
-          const current = active === section;
-          return (
-            <li key={section}>
-              <a
-                href={`#${section}`}
-                aria-current={current ? "true" : undefined}
-                className={cn(
-                  "group flex items-center gap-2 rounded-sm font-mono text-[0.625rem] tracking-[0.14em] uppercase focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                  current ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <span className="tabular-nums">{String(index + 1).padStart(2, "0")}</span>
-                <span>{LANDING_SECTION_LABELS[section]}</span>
-                <span aria-hidden="true" className={cn("block h-px bg-current", current ? "w-8" : "w-3")} />
-              </a>
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
+    <section id="integrations" aria-labelledby="integrations-heading" className="relative scroll-mt-20 border-y border-[#ECE8E1]/[0.07] py-20 sm:py-24">
+      <div className={SHELL}>
+        <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <Reveal>
+            <SectionTitle id="integrations-heading" className="text-[clamp(1.75rem,3.6vw,2.5rem)]">
+              Fits the tools you <Accent>already</Accent> run.
+            </SectionTitle>
+          </Reveal>
+          <CornerLabel className="sm:text-right">Integrations · in this repo</CornerLabel>
+        </div>
+        <ul className="grid gap-px overflow-hidden rounded-2xl border border-[#ECE8E1]/[0.07] bg-[#ECE8E1]/[0.07] sm:grid-cols-2 lg:grid-cols-5">
+          {INTEGRATIONS.map((item, index) => {
+            const Icon = INTEGRATION_ICONS[item.name];
+            return (
+              <Reveal as="li" key={item.name} delay={index * 0.05} className="flex flex-col gap-3 bg-[#07080D] p-5">
+                <span className="flex items-center gap-2.5">
+                  <Icon aria-hidden="true" className="size-4 text-[#ECE8E1]/70" />
+                  <span className="font-heading text-base font-semibold tracking-[-0.01em] text-[#ECE8E1]">{item.name}</span>
+                </span>
+                <p className="text-sm leading-relaxed text-[#ECE8E1]/60">{item.line}</p>
+              </Reveal>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
   );
 }
 
-export function LandingFooter() {
+export function ClosingCta() {
   return (
-    <footer className="relative z-10 border-t border-border bg-background">
-      <div className="mx-auto flex max-w-[1440px] flex-col gap-6 px-6 py-10 md:flex-row md:items-center md:justify-between md:px-10">
-        <div className="flex items-center gap-2">
-          <LogoMark className="size-5 text-primary" />
-          <p className="font-mono text-xs tracking-[0.08em] text-muted-foreground">AgentShield · MCA capstone 2026</p>
+    <section aria-labelledby="cta-heading" className="relative py-24 sm:py-32">
+      <div className={SHELL}>
+        <Reveal className="relative overflow-hidden rounded-3xl border border-[#ECE8E1]/10 bg-[#0B0C13] px-6 py-14 sm:px-12 sm:py-20">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{ background: "radial-gradient(40rem 20rem at 85% 0%, rgba(123,44,255,0.22), transparent 70%)" }}
+          />
+          <div className="relative flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-xl">
+              <CornerLabel className="mb-6">Gate 01 · Identity</CornerLabel>
+              <SectionTitle id="cta-heading">
+                Put a checkpoint in front of every <Accent>agent.</Accent>
+              </SectionTitle>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Button asChild size="lg" className="h-11 px-5">
+                  <Link href="/login">
+                    Open console
+                    <ArrowRight aria-hidden="true" />
+                  </Link>
+                </Button>
+                <Button asChild size="lg" variant="outline" className="h-11 border-[#ECE8E1]/15 bg-transparent px-5 text-[#ECE8E1] hover:bg-[#ECE8E1]/[0.06]">
+                  <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">
+                    Read the source
+                    <span className="sr-only"> on GitHub (opens in a new tab)</span>
+                  </a>
+                </Button>
+              </div>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-8 gap-y-6 lg:min-w-[22rem]">
+              {PROOF_POINTS.map((point) => (
+                <div key={point.label} className="flex flex-col gap-1 border-t border-[#ECE8E1]/10 pt-3">
+                  <dt className="order-2 text-xs text-[#ECE8E1]/60">{point.label}</dt>
+                  <dd className="order-1 font-heading text-2xl font-semibold tracking-[-0.02em] text-[#ECE8E1] tabular-nums">{point.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+type GatewayStatus = "checking" | "online" | "offline";
+
+/**
+ * Footer with a real gateway status: GET /api/v1/auth/setup-status is public and read-only, so a 200 means
+ * the backend behind this console is answering. Anything else shows "Gateway unreachable".
+ */
+export function LandingFooter() {
+  const [status, setStatus] = useState<GatewayStatus>("checking");
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/v1/auth/setup-status", { cache: "no-store", credentials: "same-origin", signal: controller.signal })
+      .then((response) => setStatus(response.ok ? "online" : "offline"))
+      .catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === "AbortError")) setStatus("offline");
+      });
+    return () => controller.abort();
+  }, []);
+
+  return (
+    <footer className="border-t border-[#ECE8E1]/[0.07]">
+      <div className={cn(SHELL, "flex flex-col gap-6 py-10 sm:flex-row sm:items-center sm:justify-between")}>
+        <div className="flex items-center gap-3">
+          <BrandMark className="size-6" />
+          <p className="text-sm text-[#ECE8E1]/60">AgentShield · runtime security for AI agents · MCA capstone 2026</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button asChild>
-            <Link href="/">
-              Open the console
-              <ArrowRight aria-hidden="true" />
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">
-              View the source<span className="sr-only"> on GitHub (opens in a new tab)</span>
-            </a>
-          </Button>
+        <div className="flex flex-wrap items-center gap-5 text-sm">
+          <p role="status" className="flex items-center gap-2 font-mono text-xs text-[#ECE8E1]/70">
+            <span className="relative flex size-2">
+              {status === "online" ? (
+                <span className="absolute inline-flex size-full rounded-full bg-success opacity-60 motion-safe:animate-ping" />
+              ) : null}
+              <span
+                className={cn(
+                  "relative inline-flex size-2 rounded-full",
+                  status === "online" ? "bg-success" : status === "offline" ? "bg-[#ECE8E1]/30" : "bg-[#ECE8E1]/15",
+                )}
+              />
+            </span>
+            {status === "online" ? "Gateway online" : status === "offline" ? "Gateway unreachable" : "Checking gateway…"}
+          </p>
+          <Link href="/login" className={cn("text-[#ECE8E1]/70 hover:text-[#ECE8E1]", FOCUS)}>
+            Sign in
+          </Link>
+          <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer" className={cn("text-[#ECE8E1]/70 hover:text-[#ECE8E1]", FOCUS)}>
+            GitHub<span className="sr-only"> (opens in a new tab)</span>
+          </a>
         </div>
       </div>
     </footer>
