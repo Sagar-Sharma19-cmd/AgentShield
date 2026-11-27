@@ -301,3 +301,112 @@ html:has(.brand-night-landing) {
 .brand-night .text-primary {
   color: var(--violet-soft);
 }
+
+/* ---------------------------------------------------------------------------------------------------
+ * Level 2 brand effects. Presentational only. Every animation below stops for prefers-reduced-motion
+ * (the global guard at the top of this file, plus explicit `animation: none` where a still frame matters).
+ * ------------------------------------------------------------------------------------------------- */
+@keyframes aurora-drift-a {
+  0%, 100% { transform: translate3d(-8%, -4%, 0) scale(1); }
+  50% { transform: translate3d(10%, 6%, 0) scale(1.15); }
+}
+@keyframes aurora-drift-b {
+  0%, 100% { transform: translate3d(6%, 8%, 0) scale(1.1); }
+  50% { transform: translate3d(-10%, -6%, 0) scale(0.95); }
+}
+@keyframes aurora-drift-c {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-6%, 10%, 0) scale(1.2); }
+}
+.aurora-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(80px);
+  will-change: transform;
+}
+.aurora-blob[data-blob="a"] { animation: aurora-drift-a 22s ease-in-out infinite; }
+.aurora-blob[data-blob="b"] { animation: aurora-drift-b 28s ease-in-out infinite; }
+.aurora-blob[data-blob="c"] { animation: aurora-drift-c 34s ease-in-out infinite; }
+.aurora[data-paused="true"] .aurora-blob { animation-play-state: paused; }
+
+/* Frosted glass panel: blur over the aurora, 1px white/10 border, an inner top highlight and a soft drop. */
+/* In the components layer, so Tailwind utilities (tints, border colours) on the same element win. */
+@layer components {
+  .glass {
+    background-color: oklch(0.17 0.012 285 / 55%);
+    border: 1px solid oklch(1 0 0 / 10%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    backdrop-filter: blur(20px) saturate(150%);
+    box-shadow:
+      inset 0 1px 0 0 oklch(1 0 0 / 8%),
+      0 24px 60px -28px oklch(0 0 0 / 75%);
+  }
+}
+
+/* Accent words: violet to fuchsia to orange, slowly sliding. Reduced motion keeps the still gradient. */
+@keyframes gradient-slide {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+.text-gradient-accent {
+  background-image: linear-gradient(100deg, #7b2cff 0%, #f0218b 45%, #ff6f1a 75%, #7b2cff 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gradient-slide 6s linear infinite;
+}
+
+/* Infinite marquee: two identical tracks, the second aria-hidden. Hover pauses it. */
+@keyframes marquee-x {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-100%, 0, 0); }
+}
+.marquee-track { animation: marquee-x 40s linear infinite; }
+.marquee:hover .marquee-track { animation-play-state: paused; }
+
+/* Skeleton shimmer in the violet tint. */
+@keyframes shimmer-x {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+.skeleton-shimmer {
+  background-image: linear-gradient(90deg, transparent 0%, oklch(0.62 0.2 293 / 14%) 50%, transparent 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: shimmer-x 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-blob, .text-gradient-accent, .marquee-track, .skeleton-shimmer { animation: none !important; }
+}
+
+/* Console cards: one shared glass treatment (border, highlight, shadow) for every Card and checkpoint panel. */
+[data-slot="card"],
+.console-card {
+  box-shadow:
+    inset 0 1px 0 0 oklch(1 0 0 / 60%),
+    0 1px 2px 0 oklch(0.2 0.02 265 / 6%),
+    0 12px 32px -20px oklch(0.25 0.05 285 / 22%);
+}
+.dark [data-slot="card"],
+.dark .console-card {
+  background-color: oklch(0.2 0.012 280 / 72%);
+  border-color: oklch(1 0 0 / 9%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 0 oklch(1 0 0 / 6%),
+    0 18px 40px -24px oklch(0 0 0 / 70%);
+}
+
+/* Kinetic headline: CSS (not JS) so letters animate from the first server-rendered paint. */
+@keyframes letter-in {
+  from { opacity: 0; filter: blur(10px); transform: translate3d(0, 0.35em, 0); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+.kinetic-letter {
+  display: inline-block;
+  animation: letter-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 28ms + 80ms);
+}

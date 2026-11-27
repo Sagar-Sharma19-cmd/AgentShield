@@ -62,7 +62,7 @@ function Card({ title, line, className, children }: { title: string; line: strin
           event.currentTarget.style.setProperty("--x", `${event.clientX - box.left}px`);
           event.currentTarget.style.setProperty("--y", `${event.clientY - box.top}px`);
         }}
-        className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[#ECE8E1]/10 bg-[#0B0C13] transition-colors duration-300 hover:border-[#7B2CFF]/40"
+        className="glass group relative flex h-full flex-col overflow-hidden rounded-2xl transition-colors duration-300 hover:border-[#7B2CFF]/40"
       >
         <span
           aria-hidden="true"

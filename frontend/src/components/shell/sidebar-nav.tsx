@@ -97,15 +97,15 @@ function NavLink({ item, active, collapsed, count, onNavigate }: NavLinkProps) {
     >
       {active ? (
         // The pill moves between items with a shared layoutId (spring, transform-only). MotionConfig's
-        // reducedMotion="user" turns that into an instant jump. The primary bar marks the active item
+        // reducedMotion="user" turns that into an instant jump. The violet-to-fuchsia bar marks the active item
         // by shape as well as colour.
         <motion.span
           layoutId="nav-active-indicator"
           aria-hidden="true"
           transition={springs.snappy}
-          className="absolute inset-0 rounded-md bg-sidebar-accent ring-1 ring-sidebar-border"
+          className="absolute inset-0 rounded-md bg-sidebar-accent ring-1 ring-sidebar-border shadow-[0_0_18px_-6px_rgba(123,44,255,0.55)]"
         >
-          <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-primary" />
+          <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-gradient-to-b from-[#7B2CFF] to-[#F0218B] shadow-[0_0_10px_1px_rgba(176,75,255,0.6)]" />
         </motion.span>
       ) : null}
       <Icon aria-hidden="true" className="relative size-4 shrink-0" />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { PageContainer, PageHeader } from "@/components/shell/page-header";
+import { PageContainer } from "@/components/shell/page-header";
 import { CircleAlert, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -14,6 +14,7 @@ import { formatTimestamp } from "@/lib/format";
 import { dashboardKeys, DASHBOARD_REFRESH_MS, useRecentEvaluations } from "@/lib/queries/dashboard";
 import { reviewKeys } from "@/lib/queries/reviews";
 import { DecisionBreakdownCard } from "./decision-breakdown-card";
+import { DecisionTicker, MissionHeader, MissionKpis } from "./mission-control";
 
 /**
  * "Checkpoint" Overview (docs/frontend-design-system.md, "Signature: Checkpoint"). It shows the
@@ -35,8 +36,8 @@ export function OverviewDashboard() {
 
   return (
     <PageContainer>
-      <PageHeader
-        eyebrow="Monitor · Checkpoint"
+      <MissionHeader
+        eyebrow="Monitor · Mission control"
         title="Overview"
         description="Where recent requests stopped in the gateway: identity, permission, policy, risk engine and trajectory checks."
         actions={
@@ -50,6 +51,8 @@ export function OverviewDashboard() {
         }
       />
 
+      <MissionKpis />
+      <DecisionTicker />
       <GateFunnel />
       <CheckpointStream />
 
@@ -93,10 +96,15 @@ function LiveIndicator() {
   return (
     <p
       title={`Refreshes every ${DASHBOARD_REFRESH_MS / 1000} seconds`}
-      className="flex items-center gap-2 rounded-md border border-border px-2 py-1 text-xs text-muted-foreground"
+      className="flex items-center gap-2 rounded-full border border-border bg-card/70 px-2.5 py-1 text-xs text-muted-foreground backdrop-blur"
     >
-      <span aria-hidden="true" className={cn("size-1.5 rounded-full", query.isFetching ? "bg-muted-foreground" : "bg-success")} />
-      <span className="font-mono tracking-wider text-foreground uppercase">{query.isFetching ? "Updating" : "Live"}</span>
+      <span aria-hidden="true" className="relative flex size-1.5">
+        {query.isFetching ? null : (
+          <span className="absolute inline-flex size-full rounded-full bg-success opacity-60 motion-safe:animate-ping" />
+        )}
+        <span className={cn("relative inline-flex size-1.5 rounded-full", query.isFetching ? "bg-muted-foreground" : "bg-success")} />
+      </span>
+      <span className="font-mono tracking-wider text-foreground uppercase">{query.isFetching ? "Updating" : "Gateway online"}</span>
       {updated ? (
         <span className="hidden font-mono tabular-nums sm:inline">
           <span className="sr-only">last updated </span>

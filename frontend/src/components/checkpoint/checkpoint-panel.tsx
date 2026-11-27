@@ -26,7 +26,7 @@ export function CheckpointPanel({
   return (
     <section
       aria-labelledby={headingId}
-      className={cn("flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground md:p-5", className)}
+      className={cn("console-card flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground md:p-5", className)}
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">

@@ -173,14 +173,14 @@ agentshield-guard run --tool kubernetes --action DELETE \\
 ];
 
 /**
- * True facts shown in the closing panel. Tests: backend 803 + frontend 793 + Python 215 (sdk 18, guard 26, simulator
+ * True facts shown in the closing panel. Tests: backend 803 + frontend 799 + Python 215 (sdk 18, guard 26, simulator
  * 71, risk-engine 43, mcp-proxy 57), as run on this branch. Update this when the suites change.
  */
 export const PROOF_POINTS: readonly { value: string; label: string }[] = [
   { value: "7", label: "gates, in a fixed order" },
   { value: "16", label: "content detectors" },
   { value: "60 s", label: "single-use decision tokens" },
-  { value: "1,811", label: "automated tests" },
+  { value: "1,817", label: "automated tests" },
 ];
 
 export const INTEGRATIONS: readonly { name: string; line: string }[] = [

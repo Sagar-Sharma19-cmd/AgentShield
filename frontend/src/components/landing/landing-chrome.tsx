@@ -7,6 +7,7 @@ import { BrandLockup, BrandMark } from "@/components/brand/brand-mark";
 import { Button } from "@/components/ui/button";
 import { INTEGRATIONS, PROOF_POINTS, SOURCE_URL } from "@/lib/landing/welcome";
 import { cn } from "@/lib/utils";
+import { Magnetic } from "./landing-fx";
 import { Accent, CornerLabel, Reveal, SectionTitle, SHELL } from "./landing-ui";
 
 const NAV_LINKS = [
@@ -137,11 +138,11 @@ export function ClosingCta() {
   return (
     <section aria-labelledby="cta-heading" className="relative py-24 sm:py-32">
       <div className={SHELL}>
-        <Reveal className="relative overflow-hidden rounded-3xl border border-[#ECE8E1]/10 bg-[#0B0C13] px-6 py-14 sm:px-12 sm:py-20">
+        <Reveal className="glass relative overflow-hidden rounded-3xl px-6 py-14 sm:px-12 sm:py-20">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
-            style={{ background: "radial-gradient(40rem 20rem at 85% 0%, rgba(123,44,255,0.22), transparent 70%)" }}
+            style={{ background: "radial-gradient(40rem 20rem at 85% 0%, rgba(123,44,255,0.24), transparent 70%), radial-gradient(30rem 18rem at 10% 110%, rgba(240,33,139,0.12), transparent 70%)" }}
           />
           <div className="relative flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-xl">
@@ -150,12 +151,14 @@ export function ClosingCta() {
                 Put a checkpoint in front of every <Accent>agent.</Accent>
               </SectionTitle>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Button asChild size="lg" className="h-11 px-5">
-                  <Link href="/login">
-                    Open console
-                    <ArrowRight aria-hidden="true" />
-                  </Link>
-                </Button>
+                <Magnetic>
+                  <Button asChild size="lg" className="h-11 px-5 shadow-[0_10px_30px_-10px_rgba(123,44,255,0.8)]">
+                    <Link href="/login">
+                      Open console
+                      <ArrowRight aria-hidden="true" />
+                    </Link>
+                  </Button>
+                </Magnetic>
                 <Button asChild size="lg" variant="outline" className="h-11 border-[#ECE8E1]/15 bg-transparent px-5 text-[#ECE8E1] hover:bg-[#ECE8E1]/[0.06]">
                   <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">
                     Read the source

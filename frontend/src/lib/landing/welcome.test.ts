@@ -100,6 +100,6 @@ describe("copy grounded in the code", () => {
   });
 
   it("states only the verified numbers", () => {
-    expect(PROOF_POINTS.map((point) => point.value)).toEqual(["7", "16", "60 s", "1,811"]);
+    expect(PROOF_POINTS.map((point) => point.value)).toEqual(["7", "16", "60 s", "1,817"]);
   });
 });

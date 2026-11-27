@@ -24,11 +24,12 @@ export function CornerLabel({ children, className, tone = "night" }: { children:
 }
 
 /**
- * The single accent word of a headline, in Electric Violet #7B2CFF. Only used at headline sizes, where its
- * 3.5:1 contrast on Ink (4.7:1 on Bone) meets WCAG AA for large text.
+ * The single accent word of a headline. On Ink it slides through violet, fuchsia and orange (globals.css,
+ * .text-gradient-accent; still under reduced motion). On Bone it is solid Electric Violet #7B2CFF (4.7:1), since
+ * the orange end of the gradient would be too light there.
  */
-export function Accent({ children }: { children: React.ReactNode }) {
-  return <span className="text-[#7B2CFF]">{children}</span>;
+export function Accent({ children, tone = "night" }: { children: React.ReactNode; tone?: "night" | "bone" }) {
+  return <span className={tone === "bone" ? "text-[#7B2CFF]" : "text-gradient-accent"}>{children}</span>;
 }
 
 /** Big section headline: tight tracking, balanced lines. */

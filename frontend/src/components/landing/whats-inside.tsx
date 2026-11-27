@@ -28,7 +28,7 @@ export function WhatsInside() {
         <div className="mb-14 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-2xl">
             <SectionTitle id="inside-heading" className="text-[#07080D]">
-              What&apos;s <Accent>inside.</Accent>
+              What&apos;s <Accent tone="bone">inside.</Accent>
             </SectionTitle>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[#07080D]/70">
               One request, seven layers. Each is a separate, tested component in the gateway; together they are one
