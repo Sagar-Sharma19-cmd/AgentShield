@@ -27,7 +27,7 @@ export function UsersWorkspace() {
   const [adding, setAdding] = useState(false);
 
   return (
-    <PageContainer className="max-w-5xl">
+    <PageContainer>
       <PageHeader
         eyebrow="Settings · Users"
         title="Users"

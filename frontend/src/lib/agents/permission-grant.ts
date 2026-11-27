@@ -1,3 +1,4 @@
+import { rejectedSentence } from "@/lib/auth/credential-copy";
 import { ApiError } from "@/lib/api/client";
 import { ACTION_LABELS } from "@/lib/labels";
 import type { ActionType, PermissionResponse, ToolResponse } from "@/types/api";
@@ -58,7 +59,7 @@ export function toggleAction(actions: readonly ActionType[], action: ActionType)
 export function describeGrantError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403) {
-      return "AgentShield rejected the admin key. Lock the console and unlock it again.";
+      return rejectedSentence();
     }
     if (error.status === 409) return "This agent already has a grant for that tool. Revoke it first to change it.";
     if (error.status === 404) return "The agent or tool could not be found. Refresh and try again.";
@@ -73,7 +74,7 @@ export function describeGrantError(error: unknown): string {
 export function describeRevokeError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403) {
-      return "AgentShield rejected the admin key. Lock the console and unlock it again.";
+      return rejectedSentence();
     }
     if (error.status === 404) return "This grant no longer exists. The list has been refreshed.";
     if (error.status >= 500) return "AgentShield could not revoke the grant. Try again in a moment.";

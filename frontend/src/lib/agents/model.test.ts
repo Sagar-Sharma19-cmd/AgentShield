@@ -1,3 +1,4 @@
+import { setCredentialMode } from "@/lib/auth/credential-copy";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -205,7 +206,20 @@ describe("describeAgentRegistryError", () => {
   it("asks the operator to unlock on 401 and 403, with a fixed message", () => {
     expect(copyOf(new ApiError(401, body(LEAK))).action).toBe("unlock");
     expect(copyOf(new ApiError(403, null)).action).toBe("unlock");
+    // With the break-glass admin key the old wording is still true.
+    setCredentialMode("key");
     expect(copyOf(new ApiError(401, null)).title).toBe("AgentShield rejected the admin key");
+  });
+
+  it("says the backend refused the request (not 'rejected the admin key') when a session is in use", () => {
+    setCredentialMode("session");
+    try {
+      const copy = copyOf(new ApiError(403, null));
+      expect(copy.title).toBe("The backend refused this request (not signed in or not allowed)");
+      expect(`${copy.title} ${copy.body}`).not.toContain("admin key");
+    } finally {
+      setCredentialMode(null);
+    }
   });
 
   it("describes 5xx as a server problem and offers retry, without the backend message", () => {

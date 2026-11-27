@@ -1,3 +1,4 @@
+import { rejectedSentence } from "@/lib/auth/credential-copy";
 import { z } from "zod";
 import { resolveAgent } from "@/lib/agents/resolve";
 import { ApiError } from "@/lib/api/client";
@@ -172,7 +173,7 @@ export function describeActionError(error: unknown): string {
       return `${error.message} The review has been refreshed; check its current status.`;
     }
     if (error.status === 401 || error.status === 403) {
-      return "AgentShield rejected the admin key. Lock the console and unlock it again.";
+      return rejectedSentence();
     }
     if (error.status === 404) {
       return "This review no longer exists.";

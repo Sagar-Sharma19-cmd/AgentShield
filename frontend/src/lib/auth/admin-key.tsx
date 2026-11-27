@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import { setCredentialMode } from "@/lib/auth/credential-copy";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { onSessionUnauthorized } from "@/lib/api/client";
 import { authApi } from "@/lib/api/endpoints";
@@ -217,6 +218,9 @@ export function AdminKeyProvider({ children }: { children: React.ReactNode }) {
       clearAdminKey,
     };
   }, [adminKey, hydrated, session, setAdminKey, signIn, clearAdminKey]);
+
+  // Error copy outside React (lib/auth/credential-copy.ts) words a 401/403 by the credential in use.
+  useEffect(() => setCredentialMode(value.mode), [value.mode]);
 
   return <AdminKeyContext.Provider value={value}>{children}</AdminKeyContext.Provider>;
 }

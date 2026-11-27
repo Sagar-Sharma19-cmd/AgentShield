@@ -60,7 +60,7 @@ export type RunRow = Pick<
   AuditLogResponse,
   "requestId" | "sessionId" | "tool" | "action" | "resource" | "decision" | "authorizationResult" | "escalatedBy" | "timestamp"
 > &
-  Partial<Pick<AuditLogResponse, "claimedRequestId">>;
+  Partial<Pick<AuditLogResponse, "claimedRequestId" | "reason">>;
 
 export type RunReview = Pick<
   ReviewRequestResponse,
@@ -392,7 +392,7 @@ export function isLiveStatus(status: RunStatus): boolean {
 }
 
 /** Poll intervals: fast while the selected run can still change, slow otherwise. */
-export const LIVE_REFRESH_MS = 4_000;
+export const LIVE_REFRESH_MS = 2_000;
 export const IDLE_REFRESH_MS = 30_000;
 
 /**

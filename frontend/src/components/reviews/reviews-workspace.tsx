@@ -263,7 +263,7 @@ function TabEmpty({ tab, expiredCount }: { tab: ReviewTab; expiredCount: number 
       </pre>
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm">
-          <Link href="/pipeline">Open the CI/CD demo</Link>
+          <Link href="/pipeline">Open Pipelines</Link>
         </Button>
         {expiredCount ? (
           <Button asChild variant="ghost" size="sm">

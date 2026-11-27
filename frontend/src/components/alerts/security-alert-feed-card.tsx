@@ -1,5 +1,6 @@
 "use client";
 
+import { SESSION_REFUSED, credentialMode } from "@/lib/auth/credential-copy";
 import { useEffect } from "react";
 import Link from "next/link";
 import { RotateCw, TriangleAlert } from "lucide-react";
@@ -79,7 +80,9 @@ function RefreshWarning({ error, onRetry }: { error: Error; onRetry: () => void 
       <span className="flex items-center gap-2 text-warning-text">
         <TriangleAlert aria-hidden="true" className="size-3.5 shrink-0" />
         {rejected
-          ? "Alert updates stopped: AgentShield rejected the admin key. Lock and re-enter it."
+          ? credentialMode() === "session"
+            ? `Alert updates stopped: ${SESSION_REFUSED.charAt(0).toLowerCase()}${SESSION_REFUSED.slice(1)}.`
+            : "Alert updates stopped: AgentShield rejected the admin key. Lock and re-enter it."
           : "Could not refresh alerts. Showing the last result."}
       </span>
       {!rejected ? (

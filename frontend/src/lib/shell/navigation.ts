@@ -40,7 +40,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Reviews", href: "/reviews", icon: ShieldAlert, group: "respond" },
   { label: "Agents", href: "/agents", icon: Bot, group: "configure" },
   { label: "Tools", href: "/tools", icon: Wrench, group: "configure" },
-  { label: "CI/CD demo", href: "/pipeline", icon: Workflow, group: "demo" },
+  { label: "Pipelines", href: "/pipeline", icon: Workflow, group: "demo" },
 ];
 
 /** Settings pages (Phase L1). ADMIN only: they are left out of the navigation for other roles. */

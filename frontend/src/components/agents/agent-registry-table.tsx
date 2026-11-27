@@ -62,7 +62,10 @@ export function AgentRegistryTable({ agents, selectedId, onSelect }: AgentRegist
                     aria-current={selected ? "true" : undefined}
                     className="flex w-full min-w-0 flex-col items-start gap-0.5 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <span className="w-full truncate font-mono text-sm font-medium hover:underline">{agent.name}</span>
+                    {/* Full name: wraps (at hyphens first) instead of truncating. */}
+                    <span title={agent.name} className="w-full font-mono text-sm font-medium [overflow-wrap:anywhere] hover:underline">
+                      {agent.name}
+                    </span>
                     <span className="w-full truncate text-xs text-muted-foreground">{agent.description ?? "No description"}</span>
                   </button>
                 </td>

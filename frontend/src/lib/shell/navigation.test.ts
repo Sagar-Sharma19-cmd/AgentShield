@@ -37,7 +37,7 @@ describe("navigation groups", () => {
       Reviews: "respond",
       Agents: "configure",
       Tools: "configure",
-      "CI/CD demo": "demo",
+      Pipelines: "demo",
     });
   });
 
@@ -58,7 +58,7 @@ describe("navSections", () => {
       ["Monitor", ["Overview", "Activity"]],
       ["Respond", ["Reviews"]],
       ["Configure", ["Agents", "Tools"]],
-      ["Demo", ["CI/CD demo"]],
+      ["Demo", ["Pipelines"]],
     ]);
   });
 

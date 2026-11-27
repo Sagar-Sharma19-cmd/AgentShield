@@ -109,7 +109,7 @@ export function AdminUnlockPanel({ onBack }: { onBack?: () => void }) {
               <button
                 type="button"
                 onClick={onBack}
-                className="rounded-sm text-xs font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/60"
+                className="-my-2.5 inline-flex min-h-11 cursor-pointer items-center self-start rounded-sm text-xs font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/60"
               >
                 Back to sign in
               </button>

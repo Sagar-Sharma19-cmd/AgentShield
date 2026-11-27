@@ -1,5 +1,6 @@
 "use client";
 
+import { rejectedTitle } from "@/lib/auth/credential-copy";
 import { RotateCw, TriangleAlert } from "lucide-react";
 import { SectionEmpty } from "@/components/dashboard/section-states";
 import { Button } from "@/components/ui/button";
@@ -124,7 +125,7 @@ export function ActivityError({ error, onRetry }: ActivityErrorProps) {
 }
 
 function errorTitle(rejected: boolean, notFound: boolean): string {
-  if (rejected) return "AgentShield rejected the admin key";
+  if (rejected) return rejectedTitle();
   if (notFound) return "Audit event not found";
   return "Could not load runtime activity";
 }

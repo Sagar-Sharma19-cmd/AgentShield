@@ -1,3 +1,4 @@
+import { rejectedSentence } from "@/lib/auth/credential-copy";
 import { ApiError } from "@/lib/api/client";
 import {
   DESCRIPTION_MAX_LENGTH,
@@ -68,7 +69,7 @@ export function validateToolRegistration(
 export function describeToolError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403) {
-      return "AgentShield rejected the admin key. Lock the console and unlock it again.";
+      return rejectedSentence();
     }
     if (error.status === 400) return "AgentShield did not accept these details. Check the highlighted fields.";
     if (error.status === 404) return "This tool could not be found. Refresh the list and try again.";

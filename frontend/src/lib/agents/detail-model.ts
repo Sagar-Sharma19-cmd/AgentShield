@@ -1,3 +1,4 @@
+import { rejectedNextStep, rejectedSentence, rejectedTitle } from "@/lib/auth/credential-copy";
 import { ApiError } from "@/lib/api/client";
 import type { AgentStatus, PermissionResponse } from "@/types/api";
 
@@ -87,8 +88,8 @@ export function describeAgentDetailError(error: unknown, subject: Subject): Agen
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403) {
       return {
-        title: "AgentShield rejected the admin key",
-        body: "The key may be wrong or no longer valid. Lock the console and unlock it again.",
+        title: rejectedTitle(),
+        body: rejectedNextStep("The key may be wrong or no longer valid. Lock the console and unlock it again."),
         action: "unlock",
       };
     }
@@ -117,7 +118,7 @@ export function describeAgentDetailError(error: unknown, subject: Subject): Agen
 export function describeAgentActionError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403) {
-      return "AgentShield rejected the admin key. Lock the console and unlock it again.";
+      return rejectedSentence();
     }
     if (error.status === 404) return "This agent could not be found. Refresh the registry and try again.";
     if (error.status === 409) {

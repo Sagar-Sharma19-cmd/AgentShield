@@ -3,12 +3,15 @@
 import { formatTimestamp } from "@/lib/format";
 import { runTitle, splitByKind, type PipelineRun, type RunStatus, type RunStep } from "@/lib/pipeline/runs";
 import { cn } from "@/lib/utils";
+import { LiveBadge } from "./live-badge";
 import { RunStatusMark, StepDots } from "./status-marks";
 
 export interface RunListEntry {
   run: PipelineRun;
   steps: RunStep[];
   status: RunStatus;
+  /** A request in the last 3 minutes (lib/pipeline/live.ts). */
+  live?: boolean;
 }
 
 const DONE = new Set(["EXECUTED", "APPROVED_EXECUTED"]);
@@ -65,7 +68,7 @@ function RunGroup({
 }) {
   return (
     <ul aria-label={label} className="flex flex-col gap-1.5">
-      {entries.map(({ run, steps, status }) => {
+      {entries.map(({ run, steps, status, live }) => {
         const selected = run.sessionId === selectedId;
         const done = steps.filter((step) => DONE.has(step.status)).length;
         return (
@@ -85,7 +88,10 @@ function RunGroup({
                   <span className="block truncate text-sm font-medium">{runTitle(run)}</span>
                   <span className="block truncate font-mono text-[0.6875rem] text-muted-foreground">{run.sessionId}</span>
                 </span>
-                <RunStatusMark status={status} kind={run.kind} className="shrink-0" />
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  {live ? <LiveBadge compact /> : null}
+                  <RunStatusMark status={status} kind={run.kind} />
+                </span>
               </span>
               <span className="flex items-center justify-between gap-2">
                 <time dateTime={run.startedAt} className="font-mono text-[0.6875rem] text-muted-foreground tabular-nums">

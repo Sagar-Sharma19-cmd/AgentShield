@@ -85,13 +85,13 @@ export function SignInPage() {
       description="Sign in with your operator account to review gateway decisions and manage agents."
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2 text-xs">
-          <Link href="/welcome" className="font-medium text-primary underline-offset-4 hover:underline focus-visible:underline">
+          <Link href="/welcome" className="-my-2.5 inline-flex min-h-11 cursor-pointer items-center font-medium text-primary underline-offset-4 hover:underline focus-visible:underline">
             New here? See how AgentShield works
           </Link>
           <button
             type="button"
             onClick={() => setUseKey(true)}
-            className="rounded-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/60"
+            className="-my-2.5 inline-flex min-h-11 cursor-pointer items-center rounded-sm px-1 text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/60"
           >
             Use admin key
           </button>

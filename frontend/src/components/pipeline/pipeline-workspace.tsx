@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { Switch } from "@/components/ui/switch";
 import { PageContainer, PageHeader } from "@/components/shell/page-header";
 import { useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
@@ -13,10 +14,17 @@ import { AGENT_SAMPLE_SIZE, useAgentAuditSample } from "@/lib/queries/audit";
 import { reviewKeys, useReviewLists } from "@/lib/queries/reviews";
 import { agentFriendlyLabel, JENKINS_CI_AGENT, PIPELINE_SCENARIOS } from "@/lib/pipeline/catalog";
 import {
+  hiddenSimulatorCount,
+  isAwaitingReview,
+  isRunLive,
+  lastRequestBySession,
+  refreshIntervalFor,
+  visibleRuns,
+} from "@/lib/pipeline/live";
+import {
   groupRuns,
   IDLE_REFRESH_MS,
   LIVE_REFRESH_MS,
-  pollIntervalFor,
   reviewsByRequest,
   runStatus,
   runSteps,
@@ -24,15 +32,16 @@ import {
 } from "@/lib/pipeline/runs";
 import { REVIEW_STATUSES } from "@/lib/reviews/model";
 import type { AgentResponse } from "@/types/api";
-import { CopyRunCommand, HowToRun, JenkinsHowTo, ScenarioCommands } from "./run-commands";
+import { CopyRunCommand, HowToRun, JenkinsHowTo, ScenarioCommands, StartRealRun } from "./run-commands";
 import { RunList, type RunListEntry } from "./run-list";
 import { RunPipeline } from "./run-pipeline";
 
 /**
- * CI/CD demo as live pipeline runs. A run is the set of the selected agent's audit rows that share one session id:
- * a simulator run (mock tools) or a real run from agentshield-guard (for example one Jenkins build). Each step's
- * status comes from its row and its review request (lib/pipeline/runs.ts). This page only reads: approving or
- * rejecting happens in Reviews, which each waiting step links to.
+ * Pipelines: live pipeline runs. A run is the set of the selected agent's audit rows that share one session id: a
+ * real run from agentshield-guard (a Jenkins build, a bare guard or an MCP proxy session), listed first, or a
+ * simulator run (mock tools), hidden behind "Show simulator runs". Each step's status comes from its row and its
+ * review request (lib/pipeline/runs.ts); a step held for review can be approved or rejected right on the timeline
+ * (role-gated, through the review endpoints). Live rules: lib/pipeline/live.ts.
  */
 export function PipelineWorkspace() {
   const registry = useAgentRegistry();
@@ -40,7 +49,9 @@ export function PipelineWorkspace() {
   const [pinnedRun, setPinnedRun] = useState<string | null>(null);
   const selectId = useId();
   const agents = registry.data ?? [];
-  const agent = agents.find((item) => item.id === agentId);
+  // Until someone picks one, follow the Jenkins CI agent when it is registered (the real pipeline).
+  const effectiveId = agentId || (agents.find((item) => item.name === JENKINS_CI_AGENT)?.id ?? "");
+  const agent = agents.find((item) => item.id === effectiveId);
 
   const picker = (
     <div className="flex w-full max-w-xs flex-col gap-2">
@@ -51,7 +62,7 @@ export function PipelineWorkspace() {
         <SectionError error={registry.error} onRetry={() => void registry.refetch()} subject="agents" />
       ) : (
         <Select
-          value={agentId}
+          value={effectiveId}
           onValueChange={(value) => {
             setAgentId(value ?? "");
             setPinnedRun(null);
@@ -75,9 +86,9 @@ export function PipelineWorkspace() {
   return (
     <PageContainer wide>
       <PageHeader
-        eyebrow="Demo · Jenkins and simulator"
-        title="CI/CD pipeline runs"
-        description="Follow a pipeline run as it happens: each step's decision, which ones wait for review, and where it stopped."
+        eyebrow="Demo · Pipelines"
+        title="Pipelines"
+        description="Follow a pipeline run as it happens: each stage's decision, approve what is held for review, and see where a run was blocked."
       />
 
       <div role="note" className="flex items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm">
@@ -98,11 +109,8 @@ export function PipelineWorkspace() {
       ) : (
         <>
           <div className="flex flex-wrap items-end justify-between gap-4">{picker}</div>
-          <DashboardCard title="Choose an agent" description="Its real and simulator runs appear here, newest first.">
-            <div className="flex flex-col gap-5">
-              <JenkinsHowTo />
-              <HowToRun />
-            </div>
+          <DashboardCard title="Choose an agent" description="Its real pipeline runs appear here, newest first.">
+            <StartRealRun />
           </DashboardCard>
         </>
       )}
@@ -121,8 +129,11 @@ function AgentRuns({
   pinnedRun: string | null;
   onSelectRun: (sessionId: string) => void;
 }) {
-  const now = useNow();
+  // 5 s clock: live detection (3 min window) and expiry. Countdowns on held steps tick every second on their own.
+  const now = useNow(5_000);
   const queryClient = useQueryClient();
+  const [showSimulator, setShowSimulator] = useState(false);
+  const toggleId = useId();
   const [interval, setPollInterval] = useState(IDLE_REFRESH_MS);
   // The audit agentId column holds the agent's name as sent to the gateway, not its UUID.
   const audit = useAgentAuditSample(agentName, { refetchInterval: interval });
@@ -133,16 +144,23 @@ function AgentRuns({
   const reviewError = REVIEW_STATUSES.map((status) => reviewLists[status]).find((query) => query.isError);
   const reviewMap = reviewsByRequest(reviews);
 
-  const runs = groupRuns(audit.data?.content ?? [], PIPELINE_SCENARIOS, { sampleLimit: AGENT_SAMPLE_SIZE });
+  const rows = audit.data?.content ?? [];
+  const lastRequest = lastRequestBySession(rows);
+  const runs = groupRuns(rows, PIPELINE_SCENARIOS, { sampleLimit: AGENT_SAMPLE_SIZE });
   const entries: RunListEntry[] = runs.map((run) => {
     const steps = runSteps(run, run.scenario, reviewMap, now);
-    return { run, steps, status: runStatus(steps) };
+    return { run, steps, status: runStatus(steps), live: isRunLive(run, now, lastRequest.get(run.sessionId)) };
   });
-  // Follow the newest run until the operator picks one.
-  const selected = entries.find((entry) => entry.run.sessionId === pinnedRun) ?? entries[0];
+  // Real runs first; simulator runs only with the toggle on.
+  const visible = visibleRuns(entries, showSimulator);
+  const hidden = hiddenSimulatorCount(entries, showSimulator);
+  // Follow the newest visible run until the operator picks one.
+  const selected = visible.find((entry) => entry.run.sessionId === pinnedRun) ?? visible[0];
 
-  // Poll quickly only while the selected run can still change (adjusted during render, not in an effect).
-  const nextInterval = pollIntervalFor(selected?.status, selected?.run.lastActivityAt, now, selected?.run.kind);
+  // 2 s while the selected run is live or paused on a review, else 30 s (adjusted during render, not in an effect).
+  const nextInterval = refreshIntervalFor(
+    selected ? { live: selected.live ?? false, awaitingReview: isAwaitingReview(selected.steps) } : undefined,
+  );
   if (nextInterval !== interval) setPollInterval(nextInterval);
   const live = interval === LIVE_REFRESH_MS;
 
@@ -159,8 +177,14 @@ function AgentRuns({
     <div className="flex flex-wrap items-end justify-between gap-4">
       {picker}
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-xs text-muted-foreground" aria-live="off">
-          {live ? "Live: refreshing every 4 s" : "Refreshing every 30 s"}
+        <div className="flex items-center gap-2">
+          <Switch id={toggleId} checked={showSimulator} onCheckedChange={setShowSimulator} />
+          <Label htmlFor={toggleId} className="text-sm font-normal">
+            Show simulator runs{hidden > 0 ? <span className="text-muted-foreground"> ({hidden} hidden)</span> : null}
+          </Label>
+        </div>
+        <span className="text-xs text-muted-foreground tabular-nums" aria-live="off">
+          {live ? "Refreshing every 2 s" : "Refreshing every 30 s"}
         </span>
         {selected?.run.scenario ? <CopyRunCommand scenario={selected.run.scenario} /> : null}
       </div>
@@ -189,17 +213,20 @@ function AgentRuns({
       <>
         {toolbar}
         <DashboardCard
-          title="No runs yet for this agent"
-          description={`None of ${agentName}'s latest ${AGENT_SAMPLE_SIZE} requests came from a pipeline run. Start one as shown below.`}
+          title={hidden > 0 ? "No real pipeline runs yet" : "No runs yet for this agent"}
+          description={
+            hidden > 0
+              ? `${agentName} has ${hidden} simulator run${hidden === 1 ? "" : "s"}, hidden by default (turn on “Show simulator runs”). Start a real run as shown below.`
+              : `None of ${agentName}'s latest ${AGENT_SAMPLE_SIZE} requests came from a pipeline run. Start a real run as shown below.`
+          }
         >
-          {agentName === JENKINS_CI_AGENT ? (
-            <JenkinsHowTo />
-          ) : (
-            <div className="flex flex-col gap-5">
+          <StartRealRun />
+          {showSimulator ? (
+            <div className="mt-6 flex flex-col gap-5 border-t pt-5">
               <HowToRun />
               <ScenarioCommands />
             </div>
-          )}
+          ) : null}
         </DashboardCard>
       </>
     );
@@ -214,17 +241,17 @@ function AgentRuns({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-4">
           <h2 className="text-sm font-medium">
-            Runs <span className="font-normal text-muted-foreground">({entries.length})</span>
+            Runs <span className="font-normal text-muted-foreground">({visible.length})</span>
           </h2>
           <div className="max-h-[32rem] overflow-y-auto pr-1 lg:max-h-[calc(100svh-18rem)]">
-            <RunList entries={entries} selectedId={selected.run.sessionId} onSelect={onSelectRun} />
+            <RunList entries={visible} selectedId={selected.run.sessionId} onSelect={onSelectRun} />
           </div>
           <div className="rounded-lg border bg-card p-3">
             {selected.run.kind === "real" ? <JenkinsHowTo /> : <HowToRun scenario={selected.run.scenario ?? undefined} />}
           </div>
         </div>
         <div className="min-w-0 rounded-xl border bg-card/40 p-4 md:p-5">
-          <RunPipeline run={selected.run} steps={selected.steps} status={selected.status} />
+          <RunPipeline run={selected.run} steps={selected.steps} status={selected.status} now={now} live={selected.live ?? false} />
         </div>
       </div>
     </>
