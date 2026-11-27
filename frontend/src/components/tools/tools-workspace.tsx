@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useState } from "react";
 import { EYEBROW_CLASS as EYEBROW, PageContainer, PageHeader } from "@/components/shell/page-header";
 import { useQueryClient } from "@tanstack/react-query";
@@ -225,13 +226,17 @@ function ToolRow({
           <span aria-hidden="true" className="text-xs text-muted-foreground">
             {pending ? (active ? "Disabling" : "Enabling") : "Enabled"}
           </span>
-          <Switch
-            checked={active}
-            disabled={disabled}
-            aria-label={`${tool.name} enabled`}
-            aria-describedby={hintId}
-            onCheckedChange={onToggle}
-          />
+          <RoleGate need="manage">
+            {(allowed) => (
+              <Switch
+                checked={active}
+                disabled={disabled || !allowed}
+                aria-label={`${tool.name} enabled`}
+                aria-describedby={hintId}
+                onCheckedChange={onToggle}
+              />
+            )}
+          </RoleGate>
           <span id={hintId} className="sr-only">
             {active
               ? "Turning this off asks for confirmation. Every agent that uses it would then be denied at the Permission gate."

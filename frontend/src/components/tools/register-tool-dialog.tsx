@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,10 +21,14 @@ export function RegisterToolButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>
-        <Plus aria-hidden="true" />
-        Register tool
-      </Button>
+      <RoleGate need="manage">
+        {(allowed) => (
+          <Button size="sm" disabled={!allowed} onClick={() => setOpen(true)}>
+            <Plus aria-hidden="true" />
+            Register tool
+          </Button>
+        )}
+      </RoleGate>
       {open && <RegisterToolDialog onClose={() => setOpen(false)} />}
     </>
   );

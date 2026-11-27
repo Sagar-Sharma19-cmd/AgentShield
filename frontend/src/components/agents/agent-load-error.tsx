@@ -24,7 +24,7 @@ export function AgentLoadError({ copy, onRetry }: { copy: AgentLoadErrorCopy; on
       <div>
         {copy.action === "unlock" ? (
           <Button variant="outline" size="sm" onClick={clearAdminKey}>
-            Lock console
+            Sign out
           </Button>
         ) : (
           <Button variant="outline" size="sm" onClick={onRetry}>

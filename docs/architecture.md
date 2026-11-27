@@ -207,19 +207,55 @@ environment — means a leaked database dump alone cannot be used to verify cand
 digest with `MessageDigest.isEqual` (constant time, length-independent). Agent keys are never
 accepted on admin endpoints, and the admin key is never accepted on the gateway.
 
+Since L1 the admin key is the **break-glass** credential for scripts and emergencies. People sign in with
+operator accounts (below). The key works exactly as before: no session, no cookie, no CSRF.
+
 ### Security filter chains
 
 | Order | Paths | Credential | Role |
 |-------|-------|-----------|------|
 | 1 | `/api/v1/gateway/**` | agent API key | `ROLE_AGENT` |
-| 2 | `/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**`, `/api/v1/audit/**`, `/api/v1/policies/**` | admin API key | `ROLE_ADMIN` |
+| 2 | `/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**`, `/api/v1/audit/**`, `/api/v1/policies/**`, `/api/v1/operators/**`, `/api/v1/admin-audit/**`, `/api/v1/auth/**` | admin API key **or** operator session | `ROLE_ADMIN` (key), or the operator's `ROLE_ADMIN` / `ROLE_REVIEWER` / `ROLE_VIEWER` |
 | 3 | `/actuator/health`, `/actuator/info`, `/error` | none | public |
 | 3 | everything else | — | denied |
 
-All chains are stateless (no sessions or cookies), so CSRF protection is disabled. HTTP Basic,
+Chains 1 and 3 are stateless (no sessions or cookies), so CSRF protection is disabled there. Chain 2 is described
+in [Operator login](#operator-login-l1). HTTP Basic,
 form login and Spring's generated default user are disabled. 401 responses use the standard
 `ErrorResponse` JSON body with a `WWW-Authenticate` header and the same message for missing,
 malformed and unknown keys.
+
+### Operator login (L1)
+
+Full detail and the first-admin procedure: `docs/operator-login.md`.
+
+- **Accounts:** `operators` (V16). Passwords are BCrypt (strength 12), 12–72 bytes, never logged or returned.
+- **Sessions:** server-side `HttpSession` created only by `POST /api/v1/auth/login` (the old session is discarded,
+  the CSRF token rotated). Cookie `HttpOnly`, `SameSite=Strict`, `Secure` whenever the request is HTTPS; over plain
+  HTTP, sign-in is refused unless the host is loopback (`AGENTSHIELD_SESSION_ALLOW_PLAIN_HTTP=true` overrides).
+  30 min idle timeout. `OperatorSessionFilter` re-reads the operator on every request, so a disable or role change
+  applies on the next request. Spring's `SessionManagementFilter` is disabled so admin-key requests never create a
+  session.
+- **CSRF:** cookie-to-header (`XSRF-TOKEN` cookie, `X-XSRF-TOKEN` header), required on unsafe methods for any request
+  with a session and for every `/api/v1/auth/**` call. Not required with the admin-key header, which a cross-site
+  page cannot send and which never falls back to the cookie (a wrong key is 401 even with a valid session).
+- **Login:** one generic 401 `Invalid email or password` for every failure; unknown emails still run a BCrypt
+  comparison. After 5 failures for one email within 15 minutes, each further attempt must wait 30 s after the
+  previous one (429 + `Retry-After`). In memory, per instance, lost on restart (`LoginThrottle`).
+- **First admin:** with an empty `operators` table the backend logs a one-time setup token at startup (only its
+  SHA-256 is kept, in memory). `POST /api/v1/auth/setup` creates the first ADMIN; afterwards it is 404.
+- **Roles** (enforced in `SecurityConfig`): VIEWER = every GET; REVIEWER = VIEWER + `POST /reviews/{id}/start|approve|reject`;
+  ADMIN = everything (agents, tools, grants, policies including dry-run, operators, admin log). Admin key = ADMIN.
+- **Reviewer:** with a session, approve/reject record the operator's display name and ignore any `reviewer` in the
+  body. With the admin key, the typed `reviewer` is required, as before.
+- **Admin audit log:** `admin_audit_log`, written by `AdminAuditService` for login success/failure (email only),
+  logout, setup, operator create/role/disable/enable, review approve/reject, policy activate/rollback, agent
+  create/suspend/revoke/reactivate/key rotation, grant create/revoke and tool register/status. Actor is the
+  operator's email or `admin-key`. `hash = SHA-256(prev_hash, at, actor, action, target, detail)` with
+  length-prefixed fields (`AdminAuditHasher`); `GET /api/v1/admin-audit?verify=true` recomputes the chain and reports
+  the first broken row. The chain makes edits and deletions **detectable**, not impossible: anyone with database
+  write access can rewrite the whole chain from a row onward. Appends are serialized in one JVM (single backend
+  instance assumed) and are best effort (a failed append is logged, the action is not undone).
 
 ### Required secrets
 
@@ -730,9 +766,11 @@ GET /api/v1/audit?agentId=&decision=&authorizationResult=&from=&to=&page=&size=
 
 | V14 | `V14__add_audit_risk_engine_available.sql` | M1.1: `audit_logs.risk_engine_score`, `risk_engine_tier`, `risk_engine_available` (the Risk Engine's own result; all three NULL when it was not consulted, CHECK that they are set together) and `claimed_request_id` (set only on an "approval claimed" row, indexed). Backfill: the Risk Engine columns from `risk_assessments` for the same `request_id` |
 
+| V16 | `V16__add_operators.sql` | Operator login (L1): `operators` (email unique and lower-case by CHECK, display_name, BCrypt password_hash, role ADMIN/REVIEWER/VIEWER, status ACTIVE/DISABLED, created_at, last_login_at) and `admin_audit_log` (identity id, at, actor, action, target, detail, prev_hash, hash unique), a SHA-256 hash chain (see [Operator login](#operator-login-l1)) |
+
 | V15 | `V15__add_policy_versions.sql` | Policies as code (P1): `policy_versions` (version unique, YAML, sha256, status DRAFT/ACTIVE/ARCHIVED, note, created_by, timestamps), `policy_activations` (from/to version with foreign keys, activated_by, kind ACTIVATE/ROLLBACK), `audit_logs.policy_version` and `policy_rule_id` (CHECK: set together). Exactly one ACTIVE version: a partial unique index on PostgreSQL, supplied through the Flyway placeholder `one_active_policy_index` (a plain index on H2, which has no partial indexes; `PolicyService` enforces it on both). Seed: version 1 = `policies/default-policy.yaml`, ACTIVE |
 
-- **Reserved:** V16 is reserved for the ML risk model (moved from V14 in M1.1, then from V15 in P1). V17–V19 are reserved for the resource-impact design (`docs/resource-impact-design.md`, M3.4 Stage 0; planned as V10–V12, then V11–V13, then V12–V14, then V15–V17, then V16–V18, and moved each time a later phase took a number). They are design only, and no migration file exists for them yet.
+- **Reserved:** V17 is reserved for the ML risk model (moved from V14 in M1.1, from V15 in P1, then from V16 in L1). V18–V20 are reserved for the resource-impact design (`docs/resource-impact-design.md`, M3.4 Stage 0; planned as V10–V12, then V11–V13, then V12–V14, then V15–V17, then V16–V18, then V17–V19, and moved each time a later phase took a number). They are design only, and no migration file exists for them yet.
 
 - `spring.jpa.hibernate.ddl-auto=validate` everywhere, **including tests**: the H2 test database is built by the same migrations, so any drift between entities and SQL fails the build.
 - Scripts use portable SQL that runs on both PostgreSQL and H2. Where the two differ, a Flyway placeholder
@@ -752,13 +790,14 @@ GET /api/v1/audit?agentId=&decision=&authorizationResult=&from=&to=&page=&size=
 - **Authenticated identity** — the caller is identified by its API key, not by the request body; the body's `agentId` must match the key's owner.
 - **Credentials at rest** — only HMAC hashes of agent keys are stored; the pepper and admin key live only in the environment.
 - **Transport security is assumed** — API keys are bearer credentials, so AgentShield must be served over TLS (terminated by a reverse proxy or ingress) outside local development.
-- **Single admin credential** — one shared admin key with full administrative access (no per-operator identity or RBAC yet).
+- **Operator identity** — people sign in with their own accounts and roles (L1); the shared admin key remains as a break-glass credential with full access, recorded as `admin-key` in the admin log.
 - Error responses never echo database internals or credentials; reasons contain only registered names.
 
 ## Current Limitations
 
 - Failed authentications (401) are logged but not written to `audit_logs`, and there is no rate limiting or lockout (key entropy makes guessing infeasible, but floods are not throttled).
-- One shared admin key; no per-admin identity, RBAC or admin action audit trail.
+- The break-glass admin key is shared: actions taken with it are attributed to `admin-key`, not a person. Operator passwords cannot yet be changed or reset from the console (an admin can disable the account and create a new one). No MFA or SSO.
+- The login throttle is per email, in memory and per instance; it is not IP-based and does not survive a restart.
 - One active key per agent; rotation has no overlap/grace period, so the agent must switch to the new key immediately.
 - Changing the pepper invalidates all agent keys.
 - `/actuator/health` is public and shows component details (`show-details=always`).

@@ -1,9 +1,14 @@
 package com.agentshield.review;
 
+import com.agentshield.adminaudit.AdminAction;
+import com.agentshield.adminaudit.AdminAuditService;
 import com.agentshield.dto.ApproveReviewRequest;
 import com.agentshield.dto.RejectReviewRequest;
 import com.agentshield.dto.ReviewRequestResponse;
+import com.agentshield.exception.FieldValidationException;
 import com.agentshield.model.ReviewStatus;
+import com.agentshield.operator.OperatorPrincipal;
+import com.agentshield.security.Actors;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -29,10 +34,12 @@ import java.util.UUID;
 public class ReviewRequestController {
 
     private final ReviewRequestService reviewRequestService;
+    private final AdminAuditService adminAudit;
 
     @Autowired
-    public ReviewRequestController(ReviewRequestService reviewRequestService) {
+    public ReviewRequestController(ReviewRequestService reviewRequestService, AdminAuditService adminAudit) {
         this.reviewRequestService = reviewRequestService;
+        this.adminAudit = adminAudit;
     }
 
     @GetMapping("/{id}")
@@ -53,18 +60,37 @@ public class ReviewRequestController {
         return ResponseEntity.ok(toResponse(reviewRequestService.startReview(id)));
     }
 
-    /** Body: {reviewer (required, 1-100), note (optional, max 1000)}. */
+    /**
+     * Body: {reviewer, note (optional, max 1000)}. reviewer is required (1-100) with the admin key, and ignored for
+     * an operator session, which records the operator's display name.
+     */
     @PostMapping("/{id}/approve")
     public ResponseEntity<ReviewRequestResponse> approveReview(@PathVariable UUID id,
                                                                @Valid @RequestBody ApproveReviewRequest body) {
-        return ResponseEntity.ok(toResponse(reviewRequestService.approveReview(id, body.reviewer(), body.note())));
+        String reviewer = reviewerFor(body.reviewer());
+        ReviewRequest approved = reviewRequestService.approveReview(id, reviewer, body.note());
+        adminAudit.record(AdminAction.REVIEW_APPROVED, id.toString(), "reviewer " + approved.getReviewer());
+        return ResponseEntity.ok(toResponse(approved));
     }
 
-    /** Body: {reviewer (required, 1-100), note (required, 1-1000)}. */
+    /** Body: {reviewer (as for approve), note (required, 1-1000)}. */
     @PostMapping("/{id}/reject")
     public ResponseEntity<ReviewRequestResponse> rejectReview(@PathVariable UUID id,
                                                               @Valid @RequestBody RejectReviewRequest body) {
-        return ResponseEntity.ok(toResponse(reviewRequestService.rejectReview(id, body.reviewer(), body.note())));
+        String reviewer = reviewerFor(body.reviewer());
+        ReviewRequest rejected = reviewRequestService.rejectReview(id, reviewer, body.note());
+        adminAudit.record(AdminAction.REVIEW_REJECTED, id.toString(), "reviewer " + rejected.getReviewer());
+        return ResponseEntity.ok(toResponse(rejected));
+    }
+
+    /** The session operator's display name, or (admin key) the typed reviewer, which is then required. */
+    private static String reviewerFor(String typed) {
+        return Actors.currentOperator().map(OperatorPrincipal::displayName).orElseGet(() -> {
+            if (typed == null || typed.isBlank()) {
+                throw new FieldValidationException("reviewer", "reviewer is required");
+            }
+            return typed;
+        });
     }
 
     private ReviewRequestResponse toResponse(ReviewRequest reviewRequest) {

@@ -63,8 +63,9 @@ Never invent customers, pricing, testimonials, adoption figures or accuracy clai
 - **Agents and pipelines** call `POST /api/v1/gateway/evaluate`. The `agentshield-guard` CLI and the Python SDK redeem decision tokens before running a command. The simulator and `scripts/demo.sh` drive demos (see `docs/demo-guide.md`).
 - **Authentication:**
   - Agents use their own API key.
-  - Operators use a single admin API key. There is no per-operator RBAC.
-  - The reviewer name is typed in. It is not an authenticated identity.
+  - Operators sign in with their own account and role (Viewer, Reviewer, Admin), enforced by the backend.
+  - A shared admin API key remains for scripts and emergencies ("Use admin key" on the sign-in page).
+  - With a session, the reviewer name is the signed-in operator's name. With the admin key it is typed in.
 
 ## Capabilities and Constraints
 
@@ -86,9 +87,8 @@ Never invent customers, pricing, testimonials, adoption figures or accuracy clai
 - ML or learned scoring
 - calibrated accuracy
 - resource-impact / blast-radius analysis
-- admin action audit trail
-- rate limiting and auth lockout
-- per-operator RBAC
+- rate limiting (only a per-email login throttle exists)
+- MFA, SSO, password reset
 - multi-tenancy
 - billing and accounts
 

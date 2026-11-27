@@ -17,7 +17,7 @@ import {
   type CommandAction,
   type PaletteCommand,
 } from "@/lib/shell/commands";
-import { isNavActive, NAV_ITEMS } from "@/lib/shell/navigation";
+import { isNavActive, navItemsForRole, NAV_ITEMS, SETTINGS_NAV_ITEMS } from "@/lib/shell/navigation";
 
 export interface CommandPaletteProps {
   open: boolean;
@@ -44,7 +44,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { theme, resolvedTheme, setTheme } = useTheme();
-  const { clearAdminKey } = useAdminKey();
+  const { clearAdminKey, role } = useAdminKey();
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -59,8 +59,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   }, [open, onOpenChange]);
 
   const groups = useMemo(
-    () => groupCommands(buildCommands({ navItems: NAV_ITEMS, pathname, theme, resolvedTheme, isActive: isNavActive })),
-    [pathname, theme, resolvedTheme],
+    () => groupCommands(buildCommands({ navItems: navItemsForRole(role), pathname, theme, resolvedTheme, isActive: isNavActive })),
+    [pathname, theme, resolvedTheme, role],
   );
 
   function run(action: CommandAction) {
@@ -132,7 +132,7 @@ const THEME_ICONS: Record<string, LucideIcon> = { light: Sun, dark: Moon, system
 function iconFor(action: CommandAction): LucideIcon {
   switch (action.kind) {
     case "navigate":
-      return NAV_ITEMS.find((item) => item.href === action.href)?.icon ?? Monitor;
+      return [...NAV_ITEMS, ...SETTINGS_NAV_ITEMS].find((item) => item.href === action.href)?.icon ?? Monitor;
     case "set-theme":
       return THEME_ICONS[action.theme] ?? Monitor;
     case "lock":

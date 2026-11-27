@@ -89,7 +89,7 @@ function lockCommand(): PaletteCommand {
   return {
     id: "session:lock",
     group: "Session",
-    label: "Lock console",
+    label: "Sign out",
     keywords: ["lock", "logout", "log out", "sign out", "admin key", "session"],
     action: { kind: "lock" },
   };

@@ -5,7 +5,11 @@ import com.agentshield.dto.PolicyErrorResponse;
 import com.agentshield.policy.PolicyInvariantViolationException;
 import com.agentshield.policy.PolicyValidationException;
 import com.agentshield.exception.AgentNotActiveException;
+import com.agentshield.exception.BadRequestException;
 import com.agentshield.exception.ConflictException;
+import com.agentshield.exception.FieldValidationException;
+import com.agentshield.exception.TooManyRequestsException;
+import com.agentshield.exception.UnauthorizedException;
 import com.agentshield.exception.DecisionTokenForbiddenException;
 import com.agentshield.exception.InvalidDecisionTokenException;
 import com.agentshield.exception.InvalidArgumentsException;
@@ -89,6 +93,37 @@ public class GlobalExceptionHandler {
                 .build();
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
+    /** One invalid field, in the same shape as bean validation (Phase L1: the admin-key reviewer check). */
+    @ExceptionHandler(FieldValidationException.class)
+    public ResponseEntity<ErrorResponse> handleFieldValidation(FieldValidationException ex) {
+        ErrorResponse response = ErrorResponse.builder()
+                .timestamp(Instant.now())
+                .status(HttpStatus.BAD_REQUEST.value())
+                .error("Bad Request")
+                .message("Request validation failed")
+                .fieldErrors(Map.of(ex.getField(), ex.getMessage()))
+                .build();
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
+    @ExceptionHandler(BadRequestException.class)
+    public ResponseEntity<ErrorResponse> handleBadRequest(BadRequestException ex) {
+        return error(HttpStatus.BAD_REQUEST, "Bad Request", ex.getMessage());
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<ErrorResponse> handleUnauthorized(UnauthorizedException ex) {
+        return error(HttpStatus.UNAUTHORIZED, "Unauthorized", ex.getMessage());
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ErrorResponse> handleTooManyRequests(TooManyRequestsException ex) {
+        ResponseEntity<ErrorResponse> base = error(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
+                .body(base.getBody());
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)

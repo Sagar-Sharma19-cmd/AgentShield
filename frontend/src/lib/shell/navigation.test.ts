@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { badgeCountLabel, breadcrumbsFor, isNavActive, NAV_GROUPS, NAV_ITEMS, navSections } from "./navigation";
+import { badgeCountLabel, breadcrumbsFor, isNavActive, NAV_GROUPS, NAV_ITEMS, navItemsForRole, navSections, SETTINGS_NAV_ITEMS } from "./navigation";
 
 describe("isNavActive", () => {
   it("matches the overview only on the exact root path", () => {
@@ -86,5 +86,18 @@ describe("badgeCountLabel", () => {
     expect(badgeCountLabel(1)).toBe("1");
     expect(badgeCountLabel(99)).toBe("99");
     expect(badgeCountLabel(100)).toBe("99+");
+  });
+});
+
+describe("navItemsForRole (Phase L1)", () => {
+  it("shows Settings (Users, Admin log) only to ADMIN", () => {
+    expect(navItemsForRole("ADMIN")).toEqual([...NAV_ITEMS, ...SETTINGS_NAV_ITEMS]);
+    expect(navItemsForRole("REVIEWER")).toEqual([...NAV_ITEMS]);
+    expect(navItemsForRole("VIEWER")).toEqual([...NAV_ITEMS]);
+    expect(navItemsForRole(null)).toEqual([...NAV_ITEMS]);
+  });
+
+  it("builds a Settings breadcrumb for settings pages", () => {
+    expect(breadcrumbsFor("/settings/users")).toEqual([{ label: "Console", href: "/" }, { label: "Settings" }, { label: "Users" }]);
   });
 });

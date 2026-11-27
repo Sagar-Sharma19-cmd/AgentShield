@@ -1,0 +1,26 @@
+package com.agentshield.adminaudit;
+
+/** Every action written to the admin audit log (stored by name). */
+public enum AdminAction {
+    LOGIN_SUCCEEDED,
+    LOGIN_FAILED,
+    LOGOUT,
+    SETUP_COMPLETED,
+    OPERATOR_CREATED,
+    OPERATOR_ROLE_CHANGED,
+    OPERATOR_DISABLED,
+    OPERATOR_ENABLED,
+    REVIEW_APPROVED,
+    REVIEW_REJECTED,
+    POLICY_ACTIVATED,
+    POLICY_ROLLED_BACK,
+    AGENT_CREATED,
+    AGENT_SUSPENDED,
+    AGENT_REVOKED,
+    AGENT_ACTIVATED,
+    AGENT_KEY_ROTATED,
+    GRANT_CREATED,
+    GRANT_REVOKED,
+    TOOL_REGISTERED,
+    TOOL_STATUS_CHANGED
+}

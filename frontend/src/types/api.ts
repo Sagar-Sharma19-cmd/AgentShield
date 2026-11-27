@@ -309,3 +309,75 @@ export interface ErrorResponse {
   message: string;
   fieldErrors: Record<string, string>;
 }
+
+// ---------------------------------------------------------------------------
+// Operators and the admin audit log (Phase L1)
+// ---------------------------------------------------------------------------
+
+export type OperatorRoleName = "ADMIN" | "REVIEWER" | "VIEWER";
+export type OperatorStatus = "ACTIVE" | "DISABLED";
+
+/** GET /api/v1/auth/me and POST /auth/login. breakGlass is true only for the admin key (id/email null). */
+export interface MeResponse {
+  id: string | null;
+  email: string | null;
+  displayName: string;
+  role: OperatorRoleName;
+  breakGlass: boolean;
+}
+
+export interface OperatorResponse {
+  id: string;
+  email: string;
+  displayName: string;
+  role: OperatorRoleName;
+  status: OperatorStatus;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface CreateOperatorBody {
+  email: string;
+  displayName: string;
+  role: OperatorRoleName;
+  password: string;
+}
+
+export interface UpdateOperatorBody {
+  role?: OperatorRoleName;
+  status?: OperatorStatus;
+}
+
+export interface SetupBody {
+  token: string;
+  email: string;
+  displayName: string;
+  password: string;
+}
+
+export interface AdminAuditRow {
+  id: number;
+  at: string;
+  actor: string;
+  action: string;
+  target: string | null;
+  detail: string | null;
+  prevHash: string;
+  hash: string;
+}
+
+export interface ChainVerification {
+  intact: boolean;
+  checkedRows: number;
+  firstBrokenId: number | null;
+  reason: string | null;
+}
+
+export interface AdminAuditPage {
+  items: AdminAuditRow[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  verification: ChainVerification | null;
+}

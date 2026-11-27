@@ -21,19 +21,21 @@ export interface SidebarNavProps {
   layoutGroupId: string;
   /** PENDING review count for the Reviews badge. Undefined while unknown, so no badge is shown. */
   pendingReviews?: number;
+  /** The items to show (role-filtered by the shell). Defaults to NAV_ITEMS. */
+  items?: readonly NavItem[];
 }
 
 const REVIEWS_HREF = "/reviews";
 
 /** Grouped console navigation built from NAV_ITEMS (via navSections). */
-export function SidebarNav({ collapsed = false, onNavigate, layoutGroupId, pendingReviews }: SidebarNavProps) {
+export function SidebarNav({ collapsed = false, onNavigate, layoutGroupId, pendingReviews, items }: SidebarNavProps) {
   const pathname = usePathname();
   const baseId = useId();
 
   return (
     <LayoutGroup id={layoutGroupId}>
       <nav aria-label="Console" className={cn("flex flex-col gap-4", collapsed ? "px-2" : "px-3")}>
-        {navSections().map((section, index) => {
+        {navSections(items).map((section, index) => {
           const headingId = `${baseId}-${section.id}`;
           return (
             <div key={section.id} className="flex flex-col gap-0.5">

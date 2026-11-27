@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { OctagonAlert } from "lucide-react";
 import { AgentLifecycleConfirmDialog } from "@/components/agents/agent-lifecycle-confirm-dialog";
@@ -136,11 +137,12 @@ export function AgentLifecycleSection({
         <>
           <div className="flex flex-wrap gap-2">
             {actions.map((action) => (
+              <RoleGate key={action} need="manage">
+                {(allowed) => (
               <Button
-                key={action}
                 variant={action === "revoke" ? "destructive" : "outline"}
                 size="sm"
-                disabled={busy}
+                disabled={busy || !allowed}
                 onClick={() => openConfirmation(action)}
                 // Revoke is the only irreversible action, so it is the only solid danger button on the page.
                 className={
@@ -151,6 +153,8 @@ export function AgentLifecycleSection({
               >
                 {LIFECYCLE_BUTTON_LABELS[action]}
               </Button>
+                )}
+              </RoleGate>
             ))}
           </div>
           <p className="flex items-start gap-1.5 text-xs text-danger-text">

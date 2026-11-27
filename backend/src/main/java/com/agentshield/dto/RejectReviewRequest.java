@@ -4,11 +4,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * Body of POST /api/v1/reviews/{id}/reject. Both the reviewer and a note explaining the rejection are
- * required, so the agent (and the audit trail) learns why.
+ * Body of POST /api/v1/reviews/{id}/reject. A note explaining the rejection is required, so the agent (and the
+ * audit trail) learns why. The reviewer follows the same rule as {@link ApproveReviewRequest}.
  */
 public record RejectReviewRequest(
-        @NotBlank(message = "reviewer is required")
+        // Ignored for an operator session (the session's display name is recorded); required with the admin key.
         @Size(max = 100, message = "reviewer must be at most 100 characters")
         String reviewer,
 

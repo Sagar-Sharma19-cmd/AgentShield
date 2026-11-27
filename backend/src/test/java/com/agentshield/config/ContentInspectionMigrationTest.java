@@ -57,7 +57,7 @@ class ContentInspectionMigrationTest {
     void cleanDatabase() {
         DriverManagerDataSource dataSource = new DriverManagerDataSource(
                 "jdbc:h2:mem:v13_clean_" + UUID.randomUUID() + ";DB_CLOSE_DELAY=-1", "sa", "");
-        assertEquals(15, flyway(dataSource, "latest").migrate().migrationsExecuted);
+        assertEquals(16, flyway(dataSource, "latest").migrate().migrationsExecuted);
     }
 
     private static Flyway flyway(DriverManagerDataSource dataSource, String target) {

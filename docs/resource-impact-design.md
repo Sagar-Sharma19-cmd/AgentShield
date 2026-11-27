@@ -168,7 +168,7 @@ the simulator plan. The classification below was checked against the contract.
 
 ## 4. Resource inventory model
 
-Planned table `resources` (Flyway V17, not yet written):
+Planned table `resources` (Flyway V18, not yet written):
 
 | Column | Type (planned) | Notes |
 |---|---|---|
@@ -474,9 +474,9 @@ This is listed as a risk (section 13).
 
 | Migration | Content | Dependency |
 |---|---|---|
-| V17 | `resources` table, its unique constraint and indexes | none |
-| V18 | `resource_relationships` table, constraints and indexes | V17 |
-| V19 | `impact_assessments` table, constraints and index on `request_id` (unique) | none (no foreign keys) |
+| V18 | `resources` table, its unique constraint and indexes | none |
+| V19 | `resource_relationships` table, constraints and indexes | V18 |
+| V20 | `impact_assessments` table, constraints and index on `request_id` (unique) | none (no foreign keys) |
 
 > **Renumbering (M4.3).** This plan was originally written as V7–V9. Those numbers are now used by the
 > trajectory-analysis migrations (V7 `audit_logs` session/agent index, V8 `review_requests` trajectory
@@ -508,6 +508,10 @@ This is listed as a risk (section 13).
 > `policy_versions`, `policy_activations`, `audit_logs.policy_version` and `policy_rule_id`), and the ML risk
 > model moves to V16. The M3.4 migrations move to V17–V19, in the same order and with the same dependencies.
 > Nothing else changes, and no M3.4 migration file exists yet.
+>
+> **Renumbering (L1).** V16 is now used by `V16__add_operators.sql` (operator accounts and the hash-chained
+> `admin_audit_log`), and the ML risk model moves to V17. The M3.4 migrations move to V18–V20, in the same order
+> and with the same dependencies. Nothing else changes, and no M3.4 migration file exists yet.
 
 Rules for all three:
 - Additive only. No existing table is altered. No existing data is changed.
@@ -608,7 +612,7 @@ Confirm that no combination can produce DENY from REVIEW or ALLOW.
 - Canary test: a resource name placed in the inventory must not appear anywhere in the gateway
   response body.
 
-**Persistence and migrations.** `DatabaseMigrationTest` for V17–V19. Repository tests for the unique
+**Persistence and migrations.** `DatabaseMigrationTest` for V18–V20. Repository tests for the unique
 constraints and the self-loop CHECK. Run the same tests on PostgreSQL 16 (a disposable container, as
 in M3.3), not only on H2.
 
@@ -625,7 +629,7 @@ and 404 or 403 for an unknown path under the admin matcher.
 |---|---|---|
 | 0 | This document. Documentation corrections. No code. | Review |
 | 1 | Canonicalizer (pure function) and its unit tests. No persistence. | Canonicalizer matrix passes |
-| 2 | V17 inventory, repository, admin CRUD, admin matcher update, admin-action audit gap decided (Q8) | Admin security tests pass |
+| 2 | V18 inventory, repository, admin CRUD, admin matcher update, admin-action audit gap decided (Q8) | Admin security tests pass |
 | 3 | V18 relationships, admin CRUD, cycle-safe analyzer as a pure class with no gateway use | Analyzer tests pass, including the 1000-node bound |
 | 4 | V19 `impact_assessments`, flag-gated gateway stage, `ImpactEscalator`, additive response field | Flag-OFF golden test passes; flag-ON tests pass |
 | 5 | Admin impact endpoint under `/api/v1/audit/{requestId}/impact` | Names appear only in the admin view |

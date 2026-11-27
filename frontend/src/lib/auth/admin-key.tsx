@@ -1,22 +1,50 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { onSessionUnauthorized } from "@/lib/api/client";
+import { authApi } from "@/lib/api/endpoints";
+import type { OperatorRole } from "@/lib/auth/roles";
+import {
+  createOperatorSessionStore,
+  effectiveRole,
+  isSessionKnown,
+  resolveCredential,
+  type OperatorSessionState,
+  type SignedInOperator,
+} from "@/lib/auth/session-store";
+import type { MeResponse } from "@/types/api";
 
 /**
- * Dev-only admin session. The backend has no session/JWT layer for operators (see
- * docs/architecture.md's authentication model) — the admin API key IS the credential, so this
- * stores it for the browser tab only. There is no bypass here: every admin request still goes
- * through the backend's real X-Admin-API-Key check.
+ * The console's credential (Phase L1). Normally an operator session: an HttpOnly cookie set by
+ * POST /api/v1/auth/login, which this code never sees; only who is signed in is kept, in memory. For
+ * emergencies the break-glass admin API key can be used instead ("Use admin key" on the sign-in page);
+ * it is stored for this browser tab only. There is no bypass here: the backend authenticates and
+ * authorizes every request.
+ *
+ * `adminKey` is kept as the name of the credential string the query layer passes around: the admin key
+ * itself, or OPERATOR_SESSION_CREDENTIAL for a session (lib/api/endpoints.ts maps it).
  */
 const STORAGE_KEY = "agentshield_dev_admin_api_key";
 
 interface AdminKeyContextValue {
+  /** The credential for API calls: the admin key, the session marker, or null when signed out. */
   adminKey: string | null;
-  /** False until the stored key has been read on the client (avoids a locked-state flash on load). */
+  /** False until the credential is known on the client (avoids a signed-out flash on load). */
   isReady: boolean;
   isUnlocked: boolean;
+  /** "key" for the break-glass admin key, "session" for a signed-in operator, null when signed out. */
+  mode: "key" | "session" | null;
+  /** The signed-in operator, or null (admin key, or signed out). */
+  operator: SignedInOperator | null;
+  /** ADMIN for the admin key; the operator's role for a session; null when signed out. */
+  role: OperatorRole | null;
+  /** Why the console is signed out: "expired" after a 401 mid-session, "signed-out" after Sign out. */
+  signedOutReason: "expired" | "signed-out" | null;
   setAdminKey: (key: string) => void;
+  /** Signs in with email and password. Throws ApiError on failure (401 / 429 / network). */
+  signIn: (email: string, password: string) => Promise<SignedInOperator>;
+  /** Sign out (session) or lock (admin key). */
   clearAdminKey: () => void;
 }
 
@@ -61,13 +89,26 @@ function advanceAdminSessionGeneration(queryClient: QueryClient): void {
   sessionGenerations.set(queryClient, currentAdminSessionGeneration(queryClient) + 1);
 }
 
-/** True only if no lock or key change has happened since `generation`, and a key is still stored. */
+/**
+ * True only if no lock, sign-out or credential change has happened since `generation`, and a credential
+ * (stored key or signed-in session) is still present.
+ */
 export function isAdminSessionCurrent(queryClient: QueryClient, generation: number): boolean {
-  return generation === currentAdminSessionGeneration(queryClient) && hasStoredAdminKey();
+  return generation === currentAdminSessionGeneration(queryClient) && hasCredential();
 }
 
-function hasStoredAdminKey(): boolean {
-  return typeof window !== "undefined" && readStoredKey() !== null;
+function hasCredential(): boolean {
+  if (typeof window === "undefined") return false;
+  return readStoredKey() !== null || operatorSession.getSnapshot().status === "signed-in";
+}
+
+/** The operator session, shared by the provider, the 401 handler and isAdminSessionCurrent. */
+const operatorSession = createOperatorSessionStore();
+const UNKNOWN_SESSION: OperatorSessionState = { status: "unknown" };
+
+function toOperator(me: MeResponse): SignedInOperator | null {
+  if (me.breakGlass || !me.id || !me.email) return null;
+  return { id: me.id, email: me.email, displayName: me.displayName, role: me.role };
 }
 
 /** Lock: reset the cache, then remove the stored key. Used by the provider and by tests. */
@@ -107,23 +148,75 @@ export function AdminKeyProvider({ children }: { children: React.ReactNode }) {
   // flashed before the stored key is read on the client.
   const adminKey = useSyncExternalStore(subscribeToStoredKey, readStoredKey, () => null);
   const hydrated = useSyncExternalStore(subscribeNoop, getClientReady, getServerReady);
+  const session = useSyncExternalStore(operatorSession.subscribe, operatorSession.getSnapshot, () => UNKNOWN_SESSION);
 
-  // Only these two callbacks reset the cache, so it is never cleared on render or on mount. Each
-  // reset runs before the key is stored or removed, so nothing fetched under the old key survives.
+  // One check on load: is there a session cookie? A 401 just means "not signed in".
+  useEffect(() => {
+    if (operatorSession.getSnapshot().status !== "unknown") return;
+    authApi
+      .me()
+      .then((me) => {
+        const operator = toOperator(me);
+        if (operator) operatorSession.signedIn(operator);
+        else operatorSession.signedOut(null);
+      })
+      .catch(() => operatorSession.signedOut(null));
+  }, []);
+
+  // Session ended mid-use (idle timeout, disabled account, server restart): drop everything it fetched.
+  useEffect(() => {
+    onSessionUnauthorized(() => {
+      if (operatorSession.expire()) resetAdminSessionCache(queryClient);
+    });
+    return () => onSessionUnauthorized(null);
+  }, [queryClient]);
+
+  // Only these callbacks reset the cache, so it is never cleared on render or on mount. Each reset runs
+  // before the credential changes, so nothing fetched under the old one survives.
   const setAdminKey = useCallback((key: string) => changeAdminKey(queryClient, key), [queryClient]);
 
-  const clearAdminKey = useCallback(() => lockAdminSession(queryClient), [queryClient]);
-
-  const value = useMemo<AdminKeyContextValue>(
-    () => ({
-      adminKey,
-      isReady: hydrated,
-      isUnlocked: hydrated && adminKey !== null,
-      setAdminKey,
-      clearAdminKey,
-    }),
-    [adminKey, hydrated, setAdminKey, clearAdminKey],
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      const me = await authApi.login(email, password);
+      const operator = toOperator(me);
+      if (!operator) throw new Error("Sign-in returned no operator.");
+      resetAdminSessionCache(queryClient);
+      window.sessionStorage.removeItem(STORAGE_KEY);
+      notifyStoredKeyChanged();
+      operatorSession.signedIn(operator);
+      return operator;
+    },
+    [queryClient],
   );
+
+  const clearAdminKey = useCallback(() => {
+    const hadSession = operatorSession.getSnapshot().status === "signed-in";
+    if (readStoredKey() !== null) lockAdminSession(queryClient);
+    if (hadSession) {
+      resetAdminSessionCache(queryClient);
+      operatorSession.signedOut("signed-out");
+      // Best effort: the UI is already signed out; the server session also times out on its own.
+      void authApi.logout().catch(() => undefined);
+    } else if (operatorSession.getSnapshot().status !== "unknown") {
+      operatorSession.signedOut("signed-out");
+    }
+  }, [queryClient]);
+
+  const value = useMemo<AdminKeyContextValue>(() => {
+    const credential = hydrated ? resolveCredential(adminKey, session) : null;
+    return {
+      adminKey: credential,
+      isReady: hydrated && isSessionKnown(adminKey, session),
+      isUnlocked: credential !== null,
+      mode: credential === null ? null : adminKey ? "key" : "session",
+      operator: !adminKey && session.status === "signed-in" ? session.operator : null,
+      role: hydrated ? effectiveRole(adminKey, session) : null,
+      signedOutReason: session.status === "signed-out" ? session.reason : null,
+      setAdminKey,
+      signIn,
+      clearAdminKey,
+    };
+  }, [adminKey, hydrated, session, setAdminKey, signIn, clearAdminKey]);
 
   return <AdminKeyContext.Provider value={value}>{children}</AdminKeyContext.Provider>;
 }

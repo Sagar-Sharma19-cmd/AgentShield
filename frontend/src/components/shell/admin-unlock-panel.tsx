@@ -14,10 +14,11 @@ import { auditApi } from "@/lib/api/endpoints";
 import { useAdminKey } from "@/lib/auth/admin-key";
 
 /**
- * Admin key entry. The key is checked against the backend (a one-row audit read) before it is
- * stored, so a mistyped key is reported here rather than as failures on every page.
+ * Break-glass admin key entry, reached from "Use admin key" on the sign-in page. The key is checked
+ * against the backend (a one-row audit read) before it is stored, so a mistyped key is reported here
+ * rather than as failures on every page.
  */
-export function AdminUnlockPanel() {
+export function AdminUnlockPanel({ onBack }: { onBack?: () => void }) {
   const inputId = useId();
   const errorId = useId();
   const { setAdminKey } = useAdminKey();
@@ -60,10 +61,10 @@ export function AdminUnlockPanel() {
               </div>
             </div>
             {/* The page's top-level heading. */}
-            <h1 className="font-heading text-xl leading-snug font-semibold tracking-tight">Unlock the console</h1>
+            <h1 className="font-heading text-xl leading-snug font-semibold tracking-tight">Use the admin key</h1>
             <CardDescription>
-              The console reads gateway decisions, audit records, reviews and agent registrations. Those are
-              admin endpoints, so AgentShield needs the admin API key before it shows anything.
+              For emergencies, when no operator can sign in. The admin API key has full access, and actions
+              taken with it are recorded as “admin-key” in the admin log, not under a person’s name.
             </CardDescription>
           </CardHeader>
           <CardContent className="px-6">
@@ -102,8 +103,17 @@ export function AdminUnlockPanel() {
             <ul className="flex flex-col gap-2 text-xs text-muted-foreground">
               <KeyFact icon={ServerCog}>Checked against the backend with one audit read before it is used.</KeyFact>
               <KeyFact icon={Clock}>Kept in this browser tab only and cleared when the tab closes.</KeyFact>
-              <KeyFact icon={ShieldCheck}>Development access: every request is still authorised by the backend.</KeyFact>
+              <KeyFact icon={ShieldCheck}>Break-glass access: every request is still authorised by the backend.</KeyFact>
             </ul>
+            {onBack ? (
+              <button
+                type="button"
+                onClick={onBack}
+                className="rounded-sm text-xs font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/60"
+              >
+                Back to sign in
+              </button>
+            ) : null}
             <Link
               href="/welcome"
               className="text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:underline"

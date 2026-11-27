@@ -98,7 +98,7 @@ export function ActivityError({ error, onRetry }: ActivityErrorProps) {
           <h2 className="text-sm font-medium text-danger-text">{errorTitle(rejected, notFound)}</h2>
           <p className="text-sm text-muted-foreground">
             {rejected
-              ? "The key may be wrong or revoked. Lock the console and unlock it with a valid admin key."
+              ? "Your sign-in may have ended, or the key may be wrong or revoked. Sign out and sign in again."
               : notFound
                 ? "No audit event matches this request ID. Close this panel and choose another event."
                 : describeError(error)}
@@ -109,7 +109,7 @@ export function ActivityError({ error, onRetry }: ActivityErrorProps) {
         <div className="flex gap-2">
           {rejected ? (
             <Button variant="outline" size="sm" onClick={clearAdminKey}>
-              Lock console
+              Sign out
             </Button>
           ) : (
             <Button variant="outline" size="sm" onClick={onRetry}>

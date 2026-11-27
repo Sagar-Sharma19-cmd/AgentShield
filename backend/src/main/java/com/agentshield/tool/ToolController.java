@@ -1,5 +1,7 @@
 package com.agentshield.tool;
 
+import com.agentshield.adminaudit.AdminAction;
+import com.agentshield.adminaudit.AdminAuditService;
 import com.agentshield.dto.ToolCreateRequest;
 import com.agentshield.dto.ToolResponse;
 import com.agentshield.dto.ToolStatusUpdateRequest;
@@ -27,14 +29,19 @@ public class ToolController {
 
     private final ToolService toolService;
 
+    private final AdminAuditService adminAudit;
+
     @Autowired
-    public ToolController(ToolService toolService) {
+    public ToolController(ToolService toolService, AdminAuditService adminAudit) {
         this.toolService = toolService;
+        this.adminAudit = adminAudit;
     }
 
     @PostMapping
     public ResponseEntity<ToolResponse> registerTool(@Valid @RequestBody ToolCreateRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(toolService.registerTool(request));
+        ToolResponse created = toolService.registerTool(request);
+        adminAudit.record(AdminAction.TOOL_REGISTERED, created.id().toString(), "name " + created.name());
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @GetMapping
@@ -50,6 +57,8 @@ public class ToolController {
     @PatchMapping("/{id}/status")
     public ResponseEntity<ToolResponse> updateStatus(@PathVariable UUID id,
                                                      @Valid @RequestBody ToolStatusUpdateRequest request) {
-        return ResponseEntity.ok(toolService.updateStatus(id, request.status()));
+        ToolResponse updated = toolService.updateStatus(id, request.status());
+        adminAudit.record(AdminAction.TOOL_STATUS_CHANGED, id.toString(), "status " + request.status());
+        return ResponseEntity.ok(updated);
     }
 }

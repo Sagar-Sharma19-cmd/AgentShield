@@ -1,5 +1,7 @@
 package com.agentshield.policy;
 
+import com.agentshield.adminaudit.AdminAction;
+import com.agentshield.adminaudit.AdminAuditService;
 import com.agentshield.dto.PolicyActivateRequest;
 import com.agentshield.dto.PolicyActivationResponse;
 import com.agentshield.dto.PolicyCreateRequest;
@@ -33,9 +35,11 @@ import java.util.List;
 public class PolicyController {
 
     private final PolicyService policyService;
+    private final AdminAuditService adminAudit;
 
-    public PolicyController(PolicyService policyService) {
+    public PolicyController(PolicyService policyService, AdminAuditService adminAudit) {
         this.policyService = policyService;
+        this.adminAudit = adminAudit;
     }
 
     /** All versions, newest first, without the YAML. */
@@ -83,12 +87,18 @@ public class PolicyController {
     @PostMapping("/{version}/activate")
     public PolicyActivationResponse activate(@PathVariable int version,
                                              @Valid @RequestBody PolicyActivateRequest request) {
-        return policyService.activate(version, request.activatedBy());
+        PolicyActivationResponse result = policyService.activate(version, request.activatedBy());
+        adminAudit.record(AdminAction.POLICY_ACTIVATED, "version " + result.version(),
+                "previous " + result.previousVersion() + ", label " + request.activatedBy());
+        return result;
     }
 
     /** Re-activate the previously ACTIVE version. 409 when there is none; 422 if it breaks an invariant. */
     @PostMapping("/rollback")
     public PolicyActivationResponse rollback(@Valid @RequestBody PolicyActivateRequest request) {
-        return policyService.rollback(request.activatedBy());
+        PolicyActivationResponse result = policyService.rollback(request.activatedBy());
+        adminAudit.record(AdminAction.POLICY_ROLLED_BACK, "version " + result.version(),
+                "previous " + result.previousVersion() + ", label " + request.activatedBy());
+        return result;
     }
 }

@@ -2,11 +2,14 @@ import {
   Activity,
   Bot,
   LayoutDashboard,
+  ScrollText,
   ShieldAlert,
+  Users,
   Wrench,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
+import { can, type OperatorRole } from "@/lib/auth/roles";
 
 /** Sidebar sections, in display order. */
 export const NAV_GROUPS = [
@@ -14,6 +17,7 @@ export const NAV_GROUPS = [
   { id: "respond", label: "Respond" },
   { id: "configure", label: "Configure" },
   { id: "demo", label: "Demo" },
+  { id: "settings", label: "Settings" },
 ] as const;
 
 export type NavGroupId = (typeof NAV_GROUPS)[number]["id"];
@@ -38,6 +42,20 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Tools", href: "/tools", icon: Wrench, group: "configure" },
   { label: "CI/CD demo", href: "/pipeline", icon: Workflow, group: "demo" },
 ];
+
+/** Settings pages (Phase L1). ADMIN only: they are left out of the navigation for other roles. */
+export const SETTINGS_NAV_ITEMS: readonly NavItem[] = [
+  { label: "Users", href: "/settings/users", icon: Users, group: "settings" },
+  { label: "Admin log", href: "/settings/admin-log", icon: ScrollText, group: "settings" },
+];
+
+/** Every page the console has, for breadcrumbs. */
+const ALL_NAV_ITEMS: readonly NavItem[] = [...NAV_ITEMS, ...SETTINGS_NAV_ITEMS];
+
+/** The navigation a role sees: every console page, plus Settings for ADMIN (and the admin key). */
+export function navItemsForRole(role: OperatorRole | null): NavItem[] {
+  return can(role, "manage") ? [...NAV_ITEMS, ...SETTINGS_NAV_ITEMS] : [...NAV_ITEMS];
+}
 
 export interface NavSection {
   id: NavGroupId;
@@ -76,9 +94,12 @@ export interface Crumb {
 
 /** Breadcrumb trail for the header. Unknown paths fall back to the console root only. */
 export function breadcrumbsFor(pathname: string): Crumb[] {
-  const current = NAV_ITEMS.find((item) => isNavActive(pathname, item.href));
+  const current = ALL_NAV_ITEMS.find((item) => isNavActive(pathname, item.href));
   if (!current || current.href === "/") {
     return [{ label: "Console" }, { label: current?.label ?? "Overview" }];
+  }
+  if (current.group === "settings") {
+    return [{ label: "Console", href: "/" }, { label: "Settings" }, { label: current.label }];
   }
   return [{ label: "Console", href: "/" }, { label: current.label }];
 }

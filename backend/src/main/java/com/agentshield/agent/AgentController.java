@@ -1,9 +1,12 @@
 package com.agentshield.agent;
 
+import com.agentshield.adminaudit.AdminAction;
+import com.agentshield.adminaudit.AdminAuditService;
 import com.agentshield.dto.AgentCreateRequest;
 import com.agentshield.dto.AgentCreateResponse;
 import com.agentshield.dto.AgentResponse;
 import com.agentshield.dto.AgentStatusUpdateRequest;
+import com.agentshield.model.AgentStatus;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
@@ -28,10 +31,12 @@ import java.util.UUID;
 public class AgentController {
 
     private final AgentService agentService;
+    private final AdminAuditService adminAudit;
 
     @Autowired
-    public AgentController(AgentService agentService) {
+    public AgentController(AgentService agentService, AdminAuditService adminAudit) {
         this.agentService = agentService;
+        this.adminAudit = adminAudit;
     }
 
     /**
@@ -39,9 +44,11 @@ public class AgentController {
      */
     @PostMapping
     public ResponseEntity<AgentCreateResponse> registerAgent(@Valid @RequestBody AgentCreateRequest request) {
+        AgentCreateResponse created = agentService.registerAgent(request);
+        adminAudit.record(AdminAction.AGENT_CREATED, created.id().toString(), "name " + created.name());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
-                .body(agentService.registerAgent(request));
+                .body(created);
     }
 
     @GetMapping
@@ -57,7 +64,9 @@ public class AgentController {
     @PatchMapping("/{id}/status")
     public ResponseEntity<AgentResponse> updateStatus(@PathVariable UUID id,
                                                       @Valid @RequestBody AgentStatusUpdateRequest request) {
-        return ResponseEntity.ok(agentService.updateStatus(id, request.status()));
+        AgentResponse updated = agentService.updateStatus(id, request.status());
+        adminAudit.record(statusAction(request.status()), id.toString(), "name " + updated.name());
+        return ResponseEntity.ok(updated);
     }
 
     /**
@@ -65,8 +74,19 @@ public class AgentController {
      */
     @PostMapping("/{id}/rotate-key")
     public ResponseEntity<AgentCreateResponse> rotateApiKey(@PathVariable UUID id) {
+        AgentCreateResponse rotated = agentService.rotateApiKey(id);
+        // Never the key itself: only which agent was rotated.
+        adminAudit.record(AdminAction.AGENT_KEY_ROTATED, id.toString(), "name " + rotated.name());
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(agentService.rotateApiKey(id));
+                .body(rotated);
+    }
+
+    private static AdminAction statusAction(AgentStatus status) {
+        return switch (status) {
+            case SUSPENDED -> AdminAction.AGENT_SUSPENDED;
+            case REVOKED -> AdminAction.AGENT_REVOKED;
+            case ACTIVE -> AdminAction.AGENT_ACTIVATED;
+        };
     }
 }

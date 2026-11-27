@@ -215,9 +215,9 @@ docker compose up --build
 10. **Authenticated identity, hashed credentials** — every agent proves who it is with its own API key; only HMAC hashes are stored, and keys are never logged.
 
 > **Current limitations:**
-> - A single shared admin key (no per-operator RBAC yet).
-> - The reviewer name on an approval or rejection is an unverified label: the operator types it, and everyone with the shared admin key can type any name. It is not an authenticated identity.
-> - Review decisions (start, approve, reject) and an agent's claim of an approval are stored on the review request only. They are not written to an audit log. The audit table records the gateway decision that created the review, not what happened to it afterwards.
+> - Operators sign in with their own accounts and roles (Viewer, Reviewer, Admin; `docs/operator-login.md`). The shared admin key remains as a break-glass credential for scripts and emergencies, and actions taken with it are attributed to `admin-key`.
+> - With a signed-in session the reviewer on an approval or rejection is the operator's name. With the admin key it is still a typed label.
+> - Admin actions (sign-in, users, review decisions, policy activation, agent lifecycle, grants) are written to a hash-chained admin log. The chain detects edits; it does not prevent someone with database access from rewriting it.
 > - Failed authentications are logged but not written to the audit table.
 > - Serve AgentShield over TLS outside local development — API keys are bearer credentials.
 

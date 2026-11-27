@@ -108,11 +108,11 @@ export function SectionError({ error, onRetry, subject }: { error: Error; onRetr
         <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-danger-text" />
         <div className="flex flex-col gap-1">
           <p className="text-sm font-medium text-danger-text">
-            {rejected ? "AgentShield rejected the admin key" : `Could not load ${subject}`}
+            {rejected ? "AgentShield rejected the credential" : `Could not load ${subject}`}
           </p>
           <p className="text-xs text-muted-foreground">
             {rejected
-              ? "The key may be wrong or revoked. Lock the console and unlock it with a valid admin key."
+              ? "Your sign-in may have ended, or the key may be wrong or revoked. Sign out and sign in again."
               : error instanceof ApiError
                 ? error.message
                 : "The AgentShield backend did not respond. Check that it is running."}
@@ -122,7 +122,7 @@ export function SectionError({ error, onRetry, subject }: { error: Error; onRetr
       <div>
         {rejected ? (
           <Button variant="outline" size="sm" onClick={clearAdminKey}>
-            Lock console
+            Sign out
           </Button>
         ) : (
           <Button variant="outline" size="sm" onClick={onRetry}>
