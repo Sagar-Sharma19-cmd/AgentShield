@@ -21,8 +21,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter);
-  --font-heading: var(--font-space-grotesk);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), system-ui, sans-serif;
+  --font-heading: -apple-system, BlinkMacSystemFont, "SF Pro Display", var(--font-inter), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
@@ -75,7 +75,7 @@
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-xl: calc(var(--radius) * 1.6); /* 16 px: cards */
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
@@ -88,20 +88,20 @@
 /* Light theme: cool off-white paper, graphite ink, one indigo accent. */
 :root {
   color-scheme: light;
-  --background: oklch(0.985 0.002 265);
-  --foreground: oklch(0.21 0.015 265);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.015 265);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.215 0.004 286);
+  --card: oklch(0.97 0.002 286);
+  --card-foreground: oklch(0.215 0.004 286);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.015 265);
-  --primary: oklch(0.5 0.17 268);
-  --primary-foreground: oklch(0.99 0.002 265);
-  --secondary: oklch(0.955 0.005 265);
-  --secondary-foreground: oklch(0.27 0.015 265);
-  --muted: oklch(0.96 0.004 265);
-  --muted-foreground: oklch(0.5 0.015 265);
-  --accent: oklch(0.955 0.006 265);
-  --accent-foreground: oklch(0.21 0.015 265);
+  --popover-foreground: oklch(0.215 0.004 286);
+  --primary: oklch(0.55 0.19 257);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.955 0.002 286);
+  --secondary-foreground: oklch(0.215 0.004 286);
+  --muted: oklch(0.955 0.002 286);
+  --muted-foreground: oklch(0.5 0.008 286);
+  --accent: oklch(0.94 0.003 286);
+  --accent-foreground: oklch(0.215 0.004 286);
   --destructive: oklch(0.54 0.2 27);
   --destructive-foreground: oklch(0.99 0.002 265);
   --success: oklch(0.52 0.13 155);
@@ -110,24 +110,24 @@
   --warning-foreground: oklch(0.27 0.05 70);
   --danger: oklch(0.54 0.2 27);
   --danger-foreground: oklch(0.99 0.002 265);
-  --border: oklch(0.915 0.005 265);
-  --input: oklch(0.88 0.006 265);
-  --ring: oklch(0.55 0.17 268);
+  --border: oklch(0.915 0.003 286);
+  --input: oklch(0.87 0.004 286);
+  --ring: oklch(0.55 0.19 257);
   /* Charts: 1 indigo (also LOW), 2 teal, 3 amber (MEDIUM), 4 red (HIGH+), 5 slate. */
-  --chart-1: oklch(0.55 0.15 268);
+  --chart-1: oklch(0.55 0.19 257);
   --chart-2: oklch(0.6 0.1 185);
   --chart-3: oklch(0.75 0.15 75);
   --chart-4: oklch(0.6 0.19 30);
   --chart-5: oklch(0.6 0.02 265);
   --radius: 0.625rem;
-  --sidebar: oklch(0.97 0.003 265);
-  --sidebar-foreground: oklch(0.21 0.015 265);
-  --sidebar-primary: oklch(0.5 0.17 268);
-  --sidebar-primary-foreground: oklch(0.99 0.002 265);
-  --sidebar-accent: oklch(0.93 0.006 265);
-  --sidebar-accent-foreground: oklch(0.21 0.015 265);
-  --sidebar-border: oklch(0.915 0.005 265);
-  --sidebar-ring: oklch(0.55 0.17 268);
+  --sidebar: oklch(0.97 0.002 286);
+  --sidebar-foreground: oklch(0.215 0.004 286);
+  --sidebar-primary: oklch(0.55 0.19 257);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(1 0 0);
+  --sidebar-accent-foreground: oklch(0.215 0.004 286);
+  --sidebar-border: oklch(0.915 0.003 286);
+  --sidebar-ring: oklch(0.55 0.19 257);
   /* Text-safe status tones for tinted surfaces. The fills above are not used as text. */
   --success-text: oklch(0.45 0.12 155);
   --warning-text: oklch(0.48 0.11 65);
@@ -144,26 +144,26 @@
   --brand-peach-soft: oklch(0.96 0.02 55);
   --brand-sky: oklch(0.72 0.09 235);
   --brand-sky-soft: oklch(0.96 0.02 235);
-  --glow: oklch(0.85 0.06 268 / 22%);
+  --glow: oklch(1 0 0 / 0%);
 }
 
 /* Dark theme (primary): graphite surfaces with a faint blue cast. Defined independently of :root. */
 .dark {
   color-scheme: dark;
-  --background: oklch(0.16 0.008 265);
-  --foreground: oklch(0.96 0.004 265);
-  --card: oklch(0.195 0.009 265);
-  --card-foreground: oklch(0.96 0.004 265);
-  --popover: oklch(0.215 0.01 265);
-  --popover-foreground: oklch(0.96 0.004 265);
-  --primary: oklch(0.72 0.13 268);
-  --primary-foreground: oklch(0.17 0.02 268);
-  --secondary: oklch(0.25 0.01 265);
-  --secondary-foreground: oklch(0.94 0.005 265);
-  --muted: oklch(0.235 0.009 265);
-  --muted-foreground: oklch(0.72 0.012 265);
-  --accent: oklch(0.26 0.012 265);
-  --accent-foreground: oklch(0.96 0.004 265);
+  --background: oklch(0 0 0);
+  --foreground: oklch(0.965 0.002 286);
+  --card: oklch(0.215 0.004 286);
+  --card-foreground: oklch(0.965 0.002 286);
+  --popover: oklch(0.255 0.004 286);
+  --popover-foreground: oklch(0.965 0.002 286);
+  --primary: oklch(0.57 0.19 257);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.285 0.004 286);
+  --secondary-foreground: oklch(0.965 0.002 286);
+  --muted: oklch(0.255 0.004 286);
+  --muted-foreground: oklch(0.74 0.006 286);
+  --accent: oklch(0.285 0.004 286);
+  --accent-foreground: oklch(0.965 0.002 286);
   --destructive: oklch(0.68 0.17 25);
   --destructive-foreground: oklch(0.16 0.02 25);
   --success: oklch(0.72 0.15 155);
@@ -172,22 +172,22 @@
   --warning-foreground: oklch(0.2 0.03 75);
   --danger: oklch(0.68 0.17 25);
   --danger-foreground: oklch(0.16 0.02 25);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 13%);
-  --ring: oklch(0.72 0.13 268);
-  --chart-1: oklch(0.72 0.13 268);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.66 0.17 255);
+  --chart-1: oklch(0.66 0.17 255);
   --chart-2: oklch(0.74 0.1 185);
   --chart-3: oklch(0.82 0.14 80);
   --chart-4: oklch(0.7 0.17 28);
   --chart-5: oklch(0.65 0.02 265);
-  --sidebar: oklch(0.145 0.008 265);
-  --sidebar-foreground: oklch(0.96 0.004 265);
-  --sidebar-primary: oklch(0.72 0.13 268);
-  --sidebar-primary-foreground: oklch(0.17 0.02 268);
-  --sidebar-accent: oklch(0.23 0.01 265);
-  --sidebar-accent-foreground: oklch(0.96 0.004 265);
-  --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.72 0.13 268);
+  --sidebar: oklch(0.17 0.003 286);
+  --sidebar-foreground: oklch(0.965 0.002 286);
+  --sidebar-primary: oklch(0.57 0.19 257);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.285 0.004 286);
+  --sidebar-accent-foreground: oklch(0.965 0.002 286);
+  --sidebar-border: oklch(1 0 0 / 9%);
+  --sidebar-ring: oklch(0.66 0.17 255);
   --success-text: oklch(0.8 0.14 155);
   --warning-text: oklch(0.84 0.13 80);
   --danger-text: oklch(0.76 0.15 25);
@@ -201,7 +201,7 @@
   --brand-peach-soft: oklch(0.26 0.03 55);
   --brand-sky: oklch(0.7 0.09 235);
   --brand-sky-soft: oklch(0.25 0.03 235);
-  --glow: oklch(0.55 0.12 268 / 10%);
+  --glow: oklch(0 0 0 / 0%);
 }
 
 @layer base {
@@ -215,19 +215,13 @@
   }
   body {
     @apply bg-background text-foreground;
-    background-image: radial-gradient(
-      60rem 30rem at 85% -10%,
-      var(--glow),
-      transparent 70%
-    );
-    background-attachment: fixed;
   }
   h1,
   h2,
   h3,
   h4 {
     font-family: var(--font-heading);
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
   }
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -246,4 +240,71 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+
+/* ---------------------------------------------------------------------------------------------------
+ * Apple-calm system. Presentational only. One card style, one radius scale, one shadow, neutral motion.
+ * Spacing scale: 4 / 8 / 12 / 16 / 24 / 32 / 48 px (Tailwind 1, 2, 3, 4, 6, 8, 12).
+ * ------------------------------------------------------------------------------------------------- */
+:root {
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 4%), 0 4px 16px -8px oklch(0 0 0 / 8%);
+  --apple-blue: #0071e3;
+  --apple-violet: #7b61ff;
+}
+.dark {
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 40%);
+}
+
+/* The one card style: surface grey, 16 px radius, no border, one soft shadow. */
+@layer components {
+  [data-slot="card"],
+  .console-card {
+    border-color: transparent;
+    border-radius: var(--radius-card);
+    box-shadow: none;
+  }
+  .surface-raised {
+    background-color: var(--background);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+  }
+}
+
+/* Hero accent words only: Apple blue to violet. */
+.text-gradient-accent {
+  background-image: linear-gradient(90deg, var(--apple-blue), var(--apple-violet));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Skeleton shimmer, neutral grey. */
+@keyframes shimmer-x {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+.skeleton-shimmer {
+  background-image: linear-gradient(90deg, transparent 0%, oklch(1 0 0 / 55%) 50%, transparent 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: shimmer-x 1.6s ease-in-out infinite;
+}
+.dark .skeleton-shimmer {
+  background-image: linear-gradient(90deg, transparent 0%, oklch(1 0 0 / 6%) 50%, transparent 100%);
+}
+
+/* Landing: smooth anchors; the black cinematic sections are the only dark surfaces there. */
+html:has(.apple-landing) {
+  scroll-behavior: smooth;
+}
+.apple-landing ::selection {
+  background: oklch(0.55 0.19 257 / 22%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer { animation: none !important; }
+  html:has(.apple-landing) { scroll-behavior: auto; }
 }

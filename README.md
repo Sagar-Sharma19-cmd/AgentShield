@@ -130,6 +130,10 @@ Full API reference: [`docs/api-design.md`](docs/api-design.md).
 | Phase 4 | ✅ Complete | Frontend console — Next.js workspaces: Overview, Activity, Reviews, Agents, Tools, CI/CD demo, live alerts, light/dark theme |
 | Phase 5 | ✅ Complete | CI/CD agent simulator (`simulator/`) — 5 scenarios, mock tools only, executes a tool only on ALLOW and fails closed otherwise |
 | Phase 6 | ✅ Complete | Deterministic trajectory analysis over the last 10 requests of a session, escalate-only, with a kill switch. Not ML, not calibrated against labelled data |
+| E1 | ✅ Complete | Signed one-time decision tokens (HS256) on ALLOW and claimed approvals, `POST /api/v1/gateway/decisions/redeem`, shared Python SDK (`sdk/python`) and a real command guard (`guard/`) that runs a command only after redeem. Still cooperative: a command run without the guard is not stopped |
+| E2 | ✅ Complete | Real Jenkins pipeline (`Jenkinsfile`, `ci/jenkins/`): build, test, push to a local registry (human review), deploy staging and smoke test, each command run through `agentshield-guard`; ATTACK parameter shows a policy DENY. Console CI/CD page shows real runs |
+| M1 | ✅ Complete | MCP proxy (`mcp-proxy/`): a stdio MCP server that puts the official filesystem MCP server behind AgentShield for Claude Code / Claude Desktop. Path canonicalization, evaluate, review wait and claim, redeem, then output inspection; fails closed. Console labels `mcp-` sessions "MCP proxy". See `docs/mcp-proxy.md`. Cooperative, like the guard |
+| P1 | ✅ Complete (branch `feature/real-enforcement`) | Policies as code: versioned YAML policies in the database (V15), admin API to draft, dry-run, activate and roll back without a restart, guard-rail invariants, fail-safe bundled default, policy version and rule id on every audit row. Seed version 1 = the original rules. See `docs/policies.md`. No console UI yet |
 | Phase 7 | 🔲 Planned | Full Docker Compose local deployment |
 
 ---
@@ -142,6 +146,12 @@ AgentShield/
 ├── frontend/           # Next.js dashboard
 ├── risk-engine/        # Python FastAPI risk scoring service
 ├── simulator/          # AI agent request simulator
+├── sdk/python/         # Shared Python client (agentshield-sdk)
+├── guard/              # agentshield-guard: run a real command only after an AgentShield decision is redeemed
+├── mcp-proxy/          # agentshield-mcp-proxy: an MCP server's tool calls, enforced by AgentShield (M1)
+├── demo-workspace/     # Fake files exposed by the MCP proxy demo (every value is fake)
+├── ci/jenkins/         # Local Jenkins setup, registry and staging scripts for the guarded Jenkinsfile
+├── Jenkinsfile         # Real CI/CD pipeline guarded by AgentShield (E2)
 ├── docs/               # Architecture and design documentation
 ├── tests/              # Organised test suites
 ├── docker-compose.yml  # Local multi-service orchestration
@@ -153,12 +163,13 @@ AgentShield/
 
 ## Running Locally
 
-The backend **refuses to start** without two secrets (each ≥ 32 characters), supplied as environment variables:
+The backend **refuses to start** without three secrets (each ≥ 32 characters), supplied as environment variables:
 
 | Variable | Purpose |
 |----------|---------|
 | `AGENTSHIELD_API_KEY_PEPPER` | Server-side key used to HMAC agent API keys before storage. Changing it invalidates all agent keys. |
 | `AGENTSHIELD_ADMIN_API_KEY` | Value required in the `X-Admin-API-Key` header for admin APIs |
+| `AGENTSHIELD_DECISION_TOKEN_SECRET` | HS256 key that signs one-time decision tokens. Changing it invalidates unredeemed tokens (they live 60 s, `AGENTSHIELD_DECISION_TOKEN_TTL_SECONDS`) |
 | `AGENTSHIELD_TRAJECTORY_ENABLED` | Optional. Trajectory analysis kill switch, default `true`. `false` skips trajectory evaluation; existing decisions are unchanged by it (see [Trajectory Analysis](docs/architecture.md#trajectory-analysis)) |
 
 ```bash
@@ -167,6 +178,7 @@ docker compose up -d postgres
 
 export AGENTSHIELD_API_KEY_PEPPER="$(openssl rand -base64 48)"   # keep stable across restarts
 export AGENTSHIELD_ADMIN_API_KEY="$(openssl rand -base64 48)"
+export AGENTSHIELD_DECISION_TOKEN_SECRET="$(openssl rand -base64 48)"
 cd backend && mvn spring-boot:run      # http://localhost:8081 — Flyway migrates the schema on startup
 
 cd backend && mvn clean test package   # run the test suite (H2 + Flyway, no Docker or secrets needed)
@@ -203,9 +215,9 @@ docker compose up --build
 10. **Authenticated identity, hashed credentials** — every agent proves who it is with its own API key; only HMAC hashes are stored, and keys are never logged.
 
 > **Current limitations:**
-> - A single shared admin key (no per-operator RBAC yet).
-> - The reviewer name on an approval or rejection is an unverified label: the operator types it, and everyone with the shared admin key can type any name. It is not an authenticated identity.
-> - Review decisions (start, approve, reject) and an agent's claim of an approval are stored on the review request only. They are not written to an audit log. The audit table records the gateway decision that created the review, not what happened to it afterwards.
+> - Operators sign in with their own accounts and roles (Viewer, Reviewer, Admin; `docs/operator-login.md`). The shared admin key remains as a break-glass credential for scripts and emergencies, and actions taken with it are attributed to `admin-key`.
+> - With a signed-in session the reviewer on an approval or rejection is the operator's name. With the admin key it is still a typed label.
+> - Admin actions (sign-in, users, review decisions, policy activation, agent lifecycle, grants) are written to a hash-chained admin log. The chain detects edits; it does not prevent someone with database access from rewriting it.
 > - Failed authentications are logged but not written to the audit table.
 > - Serve AgentShield over TLS outside local development — API keys are bearer credentials.
 

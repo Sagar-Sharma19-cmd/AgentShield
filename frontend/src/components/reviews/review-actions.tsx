@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useId, useState } from "react";
 import { ReviewStatusBadge } from "@/components/reviews/review-status-badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import { actionAvailability } from "@/lib/reviews/availability";
 import { isEffectivelyExpired } from "@/lib/reviews/expiry";
 import { loadReviewerName, saveReviewerName } from "@/lib/reviews/reviewer-name";
 import { useReviewAction } from "@/lib/queries/reviews";
+import { useAdminKey } from "@/lib/auth/admin-key";
 import {
   NOTE_MAX,
   REVIEW_ACTION_COPY,
@@ -65,6 +67,8 @@ export function ReviewActions({
   onConfirmHandled?: () => void;
 }) {
   const mutation = useReviewAction();
+  // Signed in: the backend records the operator's display name, so the field shows it read-only.
+  const sessionName = useAdminKey().operator?.displayName ?? null;
   const expired = isEffectivelyExpired(review, now);
   const [confirming, setConfirming] = useState<ReviewAction | null>(() =>
     expired ? null : initialConfirmation(review.status, requestedConfirm),
@@ -107,14 +111,14 @@ export function ReviewActions({
   function submitDecision(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (confirming === null || confirming === "start") return;
-    const result = buildDecisionBody(confirming, { reviewer, note });
+    const result = buildDecisionBody(confirming, { reviewer: sessionName ?? reviewer, note });
     if (!result.ok) {
       setFieldErrors(result.errors);
       const firstInvalid = result.errors.reviewer ? `${fieldId}-reviewer` : `${fieldId}-note`;
       document.getElementById(firstInvalid)?.focus();
       return;
     }
-    saveReviewerName(result.body.reviewer);
+    if (sessionName === null) saveReviewerName(result.body.reviewer);
     run(confirming, result.body);
     closeConfirmation();
   }
@@ -154,16 +158,19 @@ export function ReviewActions({
               const isApprove = action === "approve";
               const isReject = action === "reject";
               return (
+                <RoleGate key={action} need="review">
+                  {(allowed) => (
                 <Button
-                  key={action}
                   variant={isReject ? "outline" : isApprove ? "default" : "secondary"}
-                  disabled={!enabled || mutation.isPending}
+                  disabled={!enabled || mutation.isPending || !allowed}
                   aria-describedby={enabled ? undefined : reasonId}
                   onClick={() => (action === "start" ? run(action) : openConfirmation(action))}
                   className="w-full disabled:cursor-not-allowed sm:w-auto"
                 >
                   {REVIEW_ACTION_COPY[action].label}
                 </Button>
+                  )}
+                </RoleGate>
               );
             })}
           </div>
@@ -222,7 +229,8 @@ export function ReviewActions({
               <Label htmlFor={`${fieldId}-reviewer`}>Your name</Label>
               <Input
                 id={`${fieldId}-reviewer`}
-                value={reviewer}
+                value={sessionName ?? reviewer}
+                readOnly={sessionName !== null}
                 onChange={(event) => setReviewer(event.target.value)}
                 maxLength={REVIEWER_MAX}
                 autoComplete="name"
@@ -231,7 +239,10 @@ export function ReviewActions({
                 aria-describedby={`${fieldId}-reviewer-help`}
               />
               <p id={`${fieldId}-reviewer-help`} className={fieldErrors.reviewer ? "text-xs text-danger-text" : "text-xs text-muted-foreground"}>
-                {fieldErrors.reviewer ?? "Stored on the review and shown to the agent. Remembered for this browser tab."}
+                {fieldErrors.reviewer ??
+                  (sessionName !== null
+                    ? "Recorded from your sign-in and shown to the agent."
+                    : "Stored on the review and shown to the agent. Remembered for this browser tab.")}
               </p>
             </div>
 

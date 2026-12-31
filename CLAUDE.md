@@ -237,8 +237,8 @@ GatewayService
   |
   +--> PolicyEngine
   |       |
-  |       +--> Static risk/policy rules
-  |       +--> ALLOW / REVIEW / DENY
+  |       +--> ACTIVE versioned YAML policy (P1, docs/policies.md), first match wins
+  |       +--> ALLOW / REVIEW / DENY, plus the deciding policy version and rule id
   |
   +--> RiskEngineClient --> Risk Engine (Python, POST /score)
   |       Only for ALLOW/REVIEW policy outcomes. Deterministic rules, not ML.
@@ -261,7 +261,8 @@ PostgreSQL
 Authentication is enforced by Spring Security filter chains before the protected
 gateway/admin endpoints are reached (agent API key -> ROLE_AGENT on `/api/v1/gateway/**`;
 admin API key -> ROLE_ADMIN on `/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`,
-`/api/v1/reviews/**`, `/api/v1/audit/**`).
+`/api/v1/reviews/**`, `/api/v1/audit/**`, `/api/v1/policies/**`; on branch `feature/login` the same console
+chain also accepts an operator session with ROLE_ADMIN / ROLE_REVIEWER / ROLE_VIEWER, see `docs/operator-login.md`).
 
 The Python Risk Engine is implemented (deterministic factor scoring in `risk-engine/scoring.py`)
 and is integrated into the Gateway as an escalation-only signal (`GatewayService` calls
@@ -305,7 +306,7 @@ IMPLEMENTED:
 - Review loop (B3): the owning agent (verified registered agent id) reads `GET /api/v1/gateway/reviews/{id}`
   and claims an approval once with `POST /api/v1/gateway/reviews/{id}/claim`, which returns the exact
   approved tool/action/resource. Simulator `--wait-for-review` polls, claims and fails closed otherwise
-- Flyway migrations V1–V11 (V7–V9 are the trajectory migrations; V10 is the human-review loop; V11 is `review_requests.escalated_by`; V12–V14 are reserved for M3.4 and not written)
+- Flyway migrations V1–V15 (V7–V9 are the trajectory migrations; V10 is the human-review loop; V11 is `review_requests.escalated_by`; V12 decision redemptions; V13 content inspection; V14 the Risk Engine result and approval-claim link on `audit_logs`; V15 policies as code, on branch `feature/real-enforcement`; V16 operators and the admin audit log, on branch `feature/login`). V17 is reserved for the ML risk model and V18–V20 for M3.4; none of those is written
 - PostgreSQL persistence
 - Backend unit tests
 - Backend integration tests
@@ -320,6 +321,25 @@ ALSO IMPLEMENTED (on `main` since 5 Nov 2026):
 - M4.1 CI/CD simulator (`simulator/`): mock tools only, a tool runs only on ALLOW, fails closed otherwise
 - Demo tooling: `scripts/demo.sh`, `docs/demo-guide.md`
 
+ALSO IMPLEMENTED (branch `feature/login`, not yet on `main`):
+
+- L1 operator login (`docs/operator-login.md`, V16): operator accounts (BCrypt 12), server-side sessions (HttpOnly,
+  SameSite=Strict, 30 min idle), cookie-to-header CSRF, per-email login throttle, one-time first-admin setup token,
+  roles VIEWER / REVIEWER / ADMIN enforced in `SecurityConfig`, reviewer taken from the session, hash-chained
+  `admin_audit_log` with verify. The admin API key still works unchanged as a break-glass credential. Console:
+  /login, /setup, role-aware actions, Settings > Users and Settings > Admin log
+
+ALSO IMPLEMENTED (branch `feature/real-enforcement`, not yet on `main`):
+
+- M1 MCP proxy (`mcp-proxy/`, `docs/mcp-proxy.md`): stdio MCP server in front of one downstream MCP server (shipped:
+  official filesystem server, `demo-workspace/`). Canonicalizes paths, evaluates, waits/claims reviews, redeems, then
+  inspects text output (DENY withheld, REVIEW redacted). Fails closed. Cooperative: a client that bypasses the proxy
+  is not stopped. Non-text output is not inspected. Setup: `scripts/setup-mcp-demo.sh`
+- P1 policies as code (`docs/policies.md`, V15): the PolicyEngine rules are versioned YAML in `policy_versions`
+  (seed version 1 = the original Java rules, golden parity test). Admin API `/api/v1/policies` (drafts, dry-run test,
+  activate, rollback, no restart), guard-rail invariants that block activation, atomic snapshot swap, fail-safe
+  bundled default at startup, `audit_logs.policy_version` / `policy_rule_id`. No console UI for policies yet
+
 NOT IMPLEMENTED / INCOMPLETE:
 
 - ML-based risk/anomaly detection (the Risk Engine is rule-based; there is no trained model)
@@ -328,15 +348,13 @@ NOT IMPLEMENTED / INCOMPLETE:
   `docs/architecture.md`). It is not calibrated against labelled data, and no accuracy is claimed
 - Resource inventory, resource relationships and resource-impact / blast-radius analysis: design
   only (M3.4 Stage 0, `docs/resource-impact-design.md`). No tables, endpoints or gateway logic exist
-- Admin action audit trail: admin actions (agent, tool, permission, review changes) are not audited
 - Real tool integrations: simulator tools are mocks and do not execute infrastructure operations
 - Prompt injection defense
 - Indirect prompt injection defense
 - AI output secret detection
 - Context manipulation defenses
 - Rate limiting
-- Authentication failure lockout
-- Per-operator admin RBAC
+- IP-based rate limiting (only a per-email, in-memory login throttle exists), MFA, SSO, password reset
 - Resource-path-scoped permissions
 - SaaS multi-tenancy
 - Billing / account management
@@ -344,8 +362,10 @@ NOT IMPLEMENTED / INCOMPLETE:
 ## Authentication architecture (current)
 
 - Agent API-key authentication protects gateway endpoints (`/api/v1/gateway/**`) and grants `ROLE_AGENT`.
-- Admin API-key authentication protects management endpoints (`/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**`, `/api/v1/audit/**`) and grants `ROLE_ADMIN`.
-- Enforced by Spring Security filter chains, stateless (no sessions or cookies).
+- Admin API-key authentication protects management endpoints (`/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**`, `/api/v1/audit/**`, `/api/v1/policies/**`) and grants `ROLE_ADMIN`.
+- Enforced by Spring Security filter chains. The gateway chain is stateless. On branch `feature/login` the console chain
+  also accepts an operator session (server-side HttpSession, CSRF cookie-to-header); the admin key still creates no
+  session and needs no CSRF token. Details: `docs/operator-login.md`.
 - Keys are hashed with HMAC-SHA256 + a server-side pepper; plaintext keys are never stored or logged.
 - Do not replace or redesign this authentication architecture unless a future task explicitly requires it.
 
@@ -599,9 +619,12 @@ Current implementation (`PolicyEvaluationResult`) carries exactly these fields:
 - reason
 - riskScore
 - resourceSensitivity
+- ruleId (P1: the deciding rule id, "default" when none matched; null when the policy did not decide)
+- policyVersion (P1: the deciding policy version, 0 = bundled fail-safe default; null when the policy did not decide)
 
-Do not claim it currently contains a "triggered rule" or "recommended action" field —
-these are aspirational, not implemented.
+The rules are versioned YAML (`docs/policies.md`). Guard-rail invariants (`PolicyInvariants`) block activation
+of an unsafe policy; they are checked on fixed sample requests, not proven. Content inspection is a separate step
+and is not part of the YAML. Do not claim a "recommended action" field; it is aspirational, not implemented.
 
 Avoid exposing unnecessary sensitive information in responses.
 
@@ -611,8 +634,9 @@ Avoid exposing unnecessary sensitive information in responses.
 
 Three deterministic components exist. None is a trained ML model.
 
-1. `PolicyEngine` (Java, `policy/PolicyEngine.java`): substring rules against the resource and
-   action strings, each mapped to a fixed decision and risk score. Examples:
+1. `PolicyEngine` (Java, `policy/`): the ACTIVE versioned YAML policy (P1, `docs/policies.md`), first match wins,
+   matching action, tool and resource (substring / prefix / suffix / glob, no regex). The seeded version 1
+   reproduces the original Java rules exactly:
    - secret/credential resource -> DENY (90)
    - production DELETE -> DENY (95)
    - non-production DELETE -> REVIEW (60)

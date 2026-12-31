@@ -192,32 +192,35 @@ export function SessionTraceChart({ sessionId, agentId, peakScore, points, highl
 
       <DecisionLegend />
 
-      <table className="sr-only">
-        <caption>Trajectory score per request in session {sessionId}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Request</th>
-            <th scope="col">Time</th>
-            <th scope="col">Outcome</th>
-            <th scope="col">Trajectory score</th>
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((point, index) => (
-            <tr key={point.requestId}>
-              <td>
-                {index + 1}
-                {point.requestId === highlightRequestId ? " (this request)" : ""}
-              </td>
-              <td>{formatTimestamp(point.timestamp)}</td>
-              <td>
-                {DECISION_MARKS[point.decision].label}, {outcomePhrase(point.decision, point.gate)} ({GATE_LABELS[point.gate]})
-              </td>
-              <td>{point.trajectoryScore ?? "not evaluated"}</td>
+      {/* sr-only on a wrapper: a table ignores width: 1px and would widen the page. */}
+      <div className="sr-only">
+        <table>
+          <caption>Trajectory score per request in session {sessionId}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Request</th>
+              <th scope="col">Time</th>
+              <th scope="col">Outcome</th>
+              <th scope="col">Trajectory score</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {points.map((point, index) => (
+              <tr key={point.requestId}>
+                <td>
+                  {index + 1}
+                  {point.requestId === highlightRequestId ? " (this request)" : ""}
+                </td>
+                <td>{formatTimestamp(point.timestamp)}</td>
+                <td>
+                  {DECISION_MARKS[point.decision].label}, {outcomePhrase(point.decision, point.gate)} ({GATE_LABELS[point.gate]})
+                </td>
+                <td>{point.trajectoryScore ?? "not evaluated"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

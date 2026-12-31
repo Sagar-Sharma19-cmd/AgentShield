@@ -29,6 +29,8 @@ import java.util.List;
 public class AdminApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-Admin-API-Key";
+    /** Principal of a request authenticated with the admin key (the break-glass credential since Phase L1). */
+    public static final String PRINCIPAL = "admin";
     static final int MIN_ADMIN_KEY_LENGTH = 32;
     private static final Logger log = LoggerFactory.getLogger(AdminApiKeyAuthenticationFilter.class);
 
@@ -63,7 +65,7 @@ public class AdminApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-                "admin", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+                PRINCIPAL, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
         SecurityContextHolder.setContext(context);
         chain.doFilter(request, response);
     }

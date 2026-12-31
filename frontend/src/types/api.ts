@@ -25,8 +25,29 @@ export type DecisionType = "ALLOW" | "REVIEW" | "DENY";
 
 export type RiskTier = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 
-/** What changed the decision after the policy stage. Null on audit rows written before V9. */
-export type EscalationSource = "NONE" | "RISK_ENGINE" | "TRAJECTORY";
+/**
+ * What changed the decision. Null on audit rows written before V9. INSPECTION (V13): content inspection of the
+ * arguments denied the request (a secret) or raised an ALLOW to REVIEW (PII, prompt injection).
+ */
+export type EscalationSource = "NONE" | "RISK_ENGINE" | "TRAJECTORY" | "INSPECTION";
+
+/** Content inspection verdict (V13). */
+export type InspectionVerdict = "CLEAN" | "REVIEW" | "DENY";
+
+export type FindingCategory = "SECRET" | "PII" | "PROMPT_INJECTION";
+
+/**
+ * One redacted content finding (V13). Never the raw value: `preview` is e.g. "AKIA… (20 chars)" for a secret,
+ * or "[EMAIL] (17 chars)" for PII.
+ */
+export interface ContentFinding {
+  category: FindingCategory;
+  /** For example AWS_ACCESS_KEY, EMAIL, INSTRUCTION_OVERRIDE. */
+  type: string;
+  /** JSON path such as arguments[3] or arguments.body.to, or "resource". */
+  location: string;
+  preview: string;
+}
 
 export type AuthorizationResult =
   | "AUTHORIZED"
@@ -196,6 +217,11 @@ export interface ReviewRequestResponse {
    * Null when not recorded (reviews created before V11 whose audit row had no attribution).
    */
   escalatedBy: EscalationSource | null;
+  /**
+   * Redacted content findings of the request (V13). Null (or absent, from an older backend) when inspection did
+   * not run: the review predates content inspection (or, before V13.1, no arguments were sent).
+   */
+  inspectionFindings?: ContentFinding[] | null;
 }
 
 /** Body of POST /reviews/{id}/approve and /reject. note is required for reject. */
@@ -231,6 +257,26 @@ export interface AuditLogResponse {
   trajectoryReason: string | null;
   /** Null on rows written before escalation tracking existed (not recorded). */
   escalatedBy: EscalationSource | null;
+  /** Content inspection verdict (V13). Null (or absent) when inspection did not run or the row predates V13. */
+  inspectionVerdict?: InspectionVerdict | null;
+  /** Redacted content findings (V13). Null (or absent) when inspection did not run; [] when nothing was found. */
+  inspectionFindings?: ContentFinding[] | null;
+  /**
+   * Highest of riskScore (policy), riskEngineScore and trajectoryScore: the score that drove the decision (V14).
+   * Absent from an older backend; fall back to riskScore.
+   */
+  effectiveRiskScore?: number;
+  /** Risk Engine score, or the fail-safe 65 when it did not answer. Null when it was not consulted (V14). */
+  riskEngineScore?: number | null;
+  riskEngineTier?: RiskTier | null;
+  /** False when the Risk Engine did not answer and the gateway failed safe to HIGH. Null when not consulted (V14). */
+  riskEngineAvailable?: boolean | null;
+  /** Set only on an "approval claimed" row: the request id of the original, held request (V14). */
+  claimedRequestId?: string | null;
+  /** Policy version that decided (V15); 0 = bundled fail-safe default. Null when the policy did not decide. */
+  policyVersion?: number | null;
+  /** Deciding policy rule id, "default" when no rule matched (V15). Null when the policy did not decide. */
+  policyRuleId?: string | null;
   timestamp: string;
 }
 
@@ -262,4 +308,76 @@ export interface ErrorResponse {
   error: string;
   message: string;
   fieldErrors: Record<string, string>;
+}
+
+// ---------------------------------------------------------------------------
+// Operators and the admin audit log (Phase L1)
+// ---------------------------------------------------------------------------
+
+export type OperatorRoleName = "ADMIN" | "REVIEWER" | "VIEWER";
+export type OperatorStatus = "ACTIVE" | "DISABLED";
+
+/** GET /api/v1/auth/me and POST /auth/login. breakGlass is true only for the admin key (id/email null). */
+export interface MeResponse {
+  id: string | null;
+  email: string | null;
+  displayName: string;
+  role: OperatorRoleName;
+  breakGlass: boolean;
+}
+
+export interface OperatorResponse {
+  id: string;
+  email: string;
+  displayName: string;
+  role: OperatorRoleName;
+  status: OperatorStatus;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface CreateOperatorBody {
+  email: string;
+  displayName: string;
+  role: OperatorRoleName;
+  password: string;
+}
+
+export interface UpdateOperatorBody {
+  role?: OperatorRoleName;
+  status?: OperatorStatus;
+}
+
+export interface SetupBody {
+  token: string;
+  email: string;
+  displayName: string;
+  password: string;
+}
+
+export interface AdminAuditRow {
+  id: number;
+  at: string;
+  actor: string;
+  action: string;
+  target: string | null;
+  detail: string | null;
+  prevHash: string;
+  hash: string;
+}
+
+export interface ChainVerification {
+  intact: boolean;
+  checkedRows: number;
+  firstBrokenId: number | null;
+  reason: string | null;
+}
+
+export interface AdminAuditPage {
+  items: AdminAuditRow[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  verification: ChainVerification | null;
 }

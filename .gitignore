@@ -9,6 +9,8 @@
 .env
 .env.*
 !.env.example
+# MCP demo only: every value in this file is fake (see demo-workspace/README.md).
+!demo-workspace/.env
 *.secret
 secrets/
 
@@ -161,3 +163,11 @@ surefire-reports/
 .claude/skills/ui-ux-pro-max/
 .shared/ui-ux-pro-max/
 .agents/
+
+# AI tool setup (local only)
+.codex/
+.github/agents/
+.github/hooks/
+.github/skills/
+.claude/settings.local.json
+.impeccable/config.local.json

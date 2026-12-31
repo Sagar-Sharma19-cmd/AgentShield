@@ -5,11 +5,22 @@ import { motion, useReducedMotion } from "motion/react";
 import { DecisionIcon, DECISION_MARKS } from "@/components/checkpoint/decision-mark";
 import { GateMark } from "@/components/checkpoint/gate-mark";
 import { gateFor } from "@/lib/checkpoint/gates";
+import {
+  APPROVAL_CLAIMED_LABEL,
+  effectiveScore,
+  isApprovalClaim,
+  isOutputCheck,
+  OUTPUT_CHECK_LABEL,
+  outputCheckSummary,
+  SESSION_SOURCE_LABELS,
+  sessionSource,
+} from "@/lib/activity/source";
 import { relativeTime } from "@/lib/activity/table-model";
 import { ACTION_LABELS } from "@/lib/labels";
 import { formatTimestamp } from "@/lib/format";
 import { durations, easings, staggerDelay } from "@/lib/motion/tokens";
 import { cn } from "@/lib/utils";
+import { DecisionBadge } from "@/components/security/decision-badge";
 import type { AuditLogResponse } from "@/types/api";
 
 /** Rows only animate within this window after a new page mounts; rows added later by a refetch appear instantly. */
@@ -57,7 +68,7 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
       aria-busy={isUpdating || undefined}
       className={cn("transition-opacity duration-150 motion-reduce:transition-none", isUpdating && "opacity-60")}
     >
-      <div className="hidden max-h-[min(70vh,52rem)] overflow-auto rounded-xl border border-border bg-card md:block">
+      <div className="hidden max-h-[min(70vh,52rem)] overflow-auto rounded-[16px] bg-card md:block">
         <table className="w-full min-w-[60rem] table-fixed border-separate border-spacing-0 text-sm">
           <caption className="sr-only">
             Runtime activity, newest first. Each row opens the decision detail. Press J or K to move between rows.
@@ -65,7 +76,7 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
           <thead>
             <tr>
               <HeadCell className="w-36">Time</HeadCell>
-              <HeadCell className="w-[16%]">Agent</HeadCell>
+              <HeadCell className="w-[20%]">Agent</HeadCell>
               <HeadCell className="w-[14%]">Tool</HeadCell>
               <HeadCell className="w-28">Action</HeadCell>
               <HeadCell>Resource</HeadCell>
@@ -83,7 +94,7 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
                   {...entrance(index)}
                   data-state={selected ? "selected" : undefined}
                   onClick={() => onSelect(event.requestId)}
-                  className="group cursor-pointer transition-colors duration-150 hover:bg-muted/50 focus-within:bg-muted/50 data-[state=selected]:bg-muted motion-reduce:transition-none"
+                  className="group cursor-pointer transition-colors duration-150 hover:bg-background/70 focus-within:bg-background/70 data-[state=selected]:bg-background motion-reduce:transition-none"
                 >
                   <Cell className="relative">
                     {/* Selected rows get a bar as well as a fill, so selection does not depend on colour alone. */}
@@ -108,26 +119,28 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
                     </button>
                   </Cell>
                   <Cell>
-                    <Truncated value={event.agentId} mono />
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span title={event.agentId} className="min-w-0 truncate font-mono text-xs">
+                        {event.agentId}
+                      </span>
+                      <SourceTag sessionId={event.sessionId} />
+                    </span>
                   </Cell>
                   <Cell>
                     <Truncated value={event.tool} mono muted />
                   </Cell>
-                  <Cell>{ACTION_LABELS[event.action]}</Cell>
+                  <Cell>{actionLabel(event)}</Cell>
                   <Cell>
-                    <Truncated value={event.resource} mono muted />
+                    <ResourceValue event={event} />
                   </Cell>
                   <Cell>
                     <GateMark gate={gateFor(event)} className="text-xs" />
                   </Cell>
                   <Cell>
-                    <span className="inline-flex items-center gap-1.5">
-                      <DecisionIcon decision={event.decision} />
-                      {DECISION_MARKS[event.decision].label}
-                    </span>
+                    <DecisionBadge decision={event.decision} />
                   </Cell>
                   <Cell className="text-right font-mono tabular-nums">
-                    {event.riskScore}
+                    {effectiveScore(event)}
                     <span className="sr-only"> out of 100</span>
                   </Cell>
                 </motion.tr>
@@ -137,7 +150,7 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
         </table>
       </div>
 
-      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card md:hidden" aria-label="Runtime activity">
+      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[16px] bg-card md:hidden" aria-label="Runtime activity">
         {events.map((event, index) => {
           const selected = event.requestId === selectedRequestId;
           return (
@@ -162,15 +175,31 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
                     {relativeTime(event.timestamp, now)}
                   </time>
                 </span>
-                <span className="truncate font-mono text-xs">{event.agentId}</span>
-                <span className="truncate text-sm">
-                  {ACTION_LABELS[event.action]}
-                  <span className="text-muted-foreground"> on </span>
-                  <span className="font-mono text-xs">{event.resource}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="min-w-0 truncate font-mono text-xs">{event.agentId}</span>
+                  <SourceTag sessionId={event.sessionId} />
                 </span>
+                {isApprovalClaim(event) ? (
+                  <span className="truncate text-sm">
+                    {APPROVAL_CLAIMED_LABEL}
+                    <span className="text-muted-foreground"> · {ACTION_LABELS[event.action]} on </span>
+                    <span className="font-mono text-xs">{event.resource}</span>
+                  </span>
+                ) : isOutputCheck(event.resource) ? (
+                  <span className="truncate text-sm">
+                    {OUTPUT_CHECK_LABEL}
+                    <span className="text-muted-foreground"> · {outputCheckSummary(event)}</span>
+                  </span>
+                ) : (
+                  <span className="truncate text-sm">
+                    {ACTION_LABELS[event.action]}
+                    <span className="text-muted-foreground"> on </span>
+                    <span className="font-mono text-xs">{event.resource}</span>
+                  </span>
+                )}
                 <span className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
                   <GateMark gate={gateFor(event)} />
-                  <span className="font-mono tabular-nums">Score {event.riskScore}</span>
+                  <span className="font-mono tabular-nums">Score {effectiveScore(event)}</span>
                 </span>
               </button>
             </motion.li>
@@ -186,7 +215,7 @@ function HeadCell({ className, children }: { className?: string; children: React
     <th
       scope="col"
       className={cn(
-        "sticky top-0 z-10 h-9 border-b border-border bg-card px-3 text-left align-middle font-mono text-[0.6875rem] font-medium tracking-[0.08em] text-muted-foreground uppercase",
+        "sticky top-0 z-10 h-10 border-b border-border bg-card/95 px-4 text-left align-middle text-xs font-medium text-muted-foreground backdrop-blur",
         className,
       )}
     >
@@ -196,7 +225,39 @@ function HeadCell({ className, children }: { className?: string; children: React
 }
 
 function Cell({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <td className={cn("h-10 border-b border-border/60 px-3 align-middle group-last:border-b-0", className)}>{children}</td>;
+  return <td className={cn("h-12 border-b border-border/60 px-4 align-middle group-last:border-b-0", className)}>{children}</td>;
+}
+
+/** Which client sent the request (MCP proxy, Guard, Jenkins, Simulator), from its session id. Neutral: not a verdict. */
+function SourceTag({ sessionId }: { sessionId: string }) {
+  const source = sessionSource(sessionId);
+  if (!source) return null;
+  return (
+    <span
+      title={`Session ${sessionId}`}
+      className="shrink-0 rounded-full bg-background px-2 text-[0.6875rem] leading-5 whitespace-nowrap text-muted-foreground"
+    >
+      {SESSION_SOURCE_LABELS[source]}
+    </span>
+  );
+}
+
+/** The resource, or for an output-check row ("output:<tool>") its verdict and finding types. */
+/** The Action column: "Approval claimed" and "Output check" rows name the event, others the action. */
+function actionLabel(event: AuditLogResponse): string {
+  if (isApprovalClaim(event)) return APPROVAL_CLAIMED_LABEL;
+  if (isOutputCheck(event.resource)) return OUTPUT_CHECK_LABEL;
+  return ACTION_LABELS[event.action];
+}
+
+function ResourceValue({ event }: { event: AuditLogResponse }) {
+  if (!isOutputCheck(event.resource)) return <Truncated value={event.resource} mono muted />;
+  const summary = outputCheckSummary(event);
+  return (
+    <span title={`${event.resource}: ${summary}`} className="block truncate text-muted-foreground">
+      {summary}
+    </span>
+  );
 }
 
 /** One-line value with the full text on hover. */

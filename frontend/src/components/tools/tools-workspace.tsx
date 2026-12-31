@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useState } from "react";
 import { EYEBROW_CLASS as EYEBROW, PageContainer, PageHeader } from "@/components/shell/page-header";
 import { useQueryClient } from "@tanstack/react-query";
@@ -152,7 +153,7 @@ export function ToolsWorkspace() {
             </Button>
           </div>
         ) : (
-          <ul aria-label="Registered tools" className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+          <ul aria-label="Registered tools" className="flex flex-col divide-y divide-border overflow-hidden rounded-[16px] bg-card">
             {visible.map((tool) => (
               <ToolRow
                 key={tool.id}
@@ -225,13 +226,17 @@ function ToolRow({
           <span aria-hidden="true" className="text-xs text-muted-foreground">
             {pending ? (active ? "Disabling" : "Enabling") : "Enabled"}
           </span>
-          <Switch
-            checked={active}
-            disabled={disabled}
-            aria-label={`${tool.name} enabled`}
-            aria-describedby={hintId}
-            onCheckedChange={onToggle}
-          />
+          <RoleGate need="manage">
+            {(allowed) => (
+              <Switch
+                checked={active}
+                disabled={disabled || !allowed}
+                aria-label={`${tool.name} enabled`}
+                aria-describedby={hintId}
+                onCheckedChange={onToggle}
+              />
+            )}
+          </RoleGate>
           <span id={hintId} className="sr-only">
             {active
               ? "Turning this off asks for confirmation. Every agent that uses it would then be denied at the Permission gate."

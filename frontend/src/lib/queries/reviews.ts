@@ -162,3 +162,58 @@ export function useReviewAction() {
     }),
   );
 }
+
+export interface StepDecisionVariables {
+  id: string;
+  /** The review status the operator saw. A PENDING review is started first (the backend's state machine). */
+  from: ReviewStatus;
+  action: "approve" | "reject";
+  decision: ReviewDecisionBody;
+}
+
+/**
+ * Approve or reject straight from a Pipelines step (L2), through the same review endpoints as the Reviews page:
+ * start (when PENDING), then approve or reject. With a session the backend records the signed-in operator as the
+ * reviewer. One toast for the whole decision. Kept free of React so it can be tested directly.
+ */
+export function stepDecisionMutationOptions({
+  adminKey,
+  queryClient,
+  api,
+  notify,
+}: Omit<ReviewActionDeps, "api"> & { api: Pick<typeof reviewsApi, "start" | "approve" | "reject"> }): MutationOptions<
+  ReviewRequestResponse,
+  Error,
+  StepDecisionVariables
+> {
+  return {
+    mutationFn: async ({ id, from, action, decision }) => {
+      if (adminKey === null) throw new Error("Not signed in.");
+      if (decision.reviewer.trim() === "") throw new Error("A reviewer name is required.");
+      if (from === "PENDING") await api.start(id, { adminKey });
+      return api[action](id, decision, { adminKey });
+    },
+    onSuccess: (review, { action }) => {
+      queryClient.setQueryData(reviewKeys.detail(review.id), review);
+      notify.success(action === "approve" ? "Approved. The guard can now claim it." : "Rejected. The step stays blocked.");
+    },
+    onError: (error) => notify.error(describeActionError(error)),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: reviewKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ["audit"] });
+    },
+  };
+}
+
+export function useStepDecision() {
+  const { adminKey } = useAdminKey();
+  const queryClient = useQueryClient();
+  return useMutation(
+    stepDecisionMutationOptions({
+      adminKey,
+      queryClient,
+      api: reviewsApi,
+      notify: { success: (m) => toast.success(m), error: (m) => toast.error(m) },
+    }),
+  );
+}

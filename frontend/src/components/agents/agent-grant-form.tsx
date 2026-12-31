@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
@@ -214,9 +215,13 @@ export function AgentGrantForm({ agentId, agentName, existingGrants, prefill }: 
           <p className="text-xs text-muted-foreground">
             {actions.length === 0 ? "No actions selected" : `Will allow: ${actionSummary(actions)}`}
           </p>
-          <Button type="submit" disabled={grant.isPending}>
-            {grant.isPending ? "Saving grant" : "Grant tool"}
-          </Button>
+          <RoleGate need="manage">
+            {(allowed) => (
+              <Button type="submit" disabled={grant.isPending || !allowed}>
+                {grant.isPending ? "Saving grant" : "Grant tool"}
+              </Button>
+            )}
+          </RoleGate>
         </div>
       </form>
 

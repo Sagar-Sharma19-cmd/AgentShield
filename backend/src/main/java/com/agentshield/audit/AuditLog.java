@@ -7,6 +7,8 @@ import com.agentshield.model.DecisionType;
 import com.agentshield.model.EscalationSource;
 import com.agentshield.model.ResourceSensitivity;
 import com.agentshield.model.RiskTier;
+import com.agentshield.inspection.Finding;
+import com.agentshield.inspection.InspectionVerdict;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -15,8 +17,11 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -103,6 +108,44 @@ public class AuditLog {
     @Enumerated(EnumType.STRING)
     @Column(name = "escalated_by", length = 20)
     private EscalationSource escalatedBy;
+
+    /** Content inspection verdict (V13). NULL means inspection did not run (authorization failed, inspection disabled, or a row from before V13; rows from V13 without arguments before V13.1). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "inspection_verdict", length = 10)
+    private InspectionVerdict inspectionVerdict;
+
+    /** Redacted content findings (V13), never raw values. NULL when inspection did not run. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "inspection_findings")
+    private List<Finding> inspectionFindings;
+
+    /** Risk Engine score (V14), or the fail-safe 65 when it did not answer. NULL when it was not consulted. */
+    @Column(name = "risk_engine_score")
+    private Integer riskEngineScore;
+
+    /** Risk Engine tier (V14). NULL when it was not consulted. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "risk_engine_tier", length = 20)
+    private RiskTier riskEngineTier;
+
+    /** False when the Risk Engine did not answer and the gateway failed safe to HIGH (V14). NULL when not consulted. */
+    @Column(name = "risk_engine_available")
+    private Boolean riskEngineAvailable;
+
+    /**
+     * The policy version that decided (V15); 0 is the bundled fail-safe default. NULL when the policy did not
+     * decide (authorization or inspection denial, output inspection, approval claim) and on rows before V15.
+     */
+    @Column(name = "policy_version")
+    private Integer policyVersion;
+
+    /** The id of the deciding policy rule, "default" when none matched (V15). NULL exactly when policyVersion is. */
+    @Column(name = "policy_rule_id", length = 64)
+    private String policyRuleId;
+
+    /** Set only on an approval-claim row (V14): the request id of the original, held request. */
+    @Column(name = "claimed_request_id")
+    private UUID claimedRequestId;
 
     @Column(nullable = false, updatable = false)
     private Instant timestamp;
@@ -294,6 +337,85 @@ public class AuditLog {
         this.escalatedBy = escalatedBy;
     }
 
+    public InspectionVerdict getInspectionVerdict() {
+        return inspectionVerdict;
+    }
+
+    public void setInspectionVerdict(InspectionVerdict inspectionVerdict) {
+        this.inspectionVerdict = inspectionVerdict;
+    }
+
+    public List<Finding> getInspectionFindings() {
+        return inspectionFindings;
+    }
+
+    public void setInspectionFindings(List<Finding> inspectionFindings) {
+        this.inspectionFindings = inspectionFindings;
+    }
+
+    public Integer getRiskEngineScore() {
+        return riskEngineScore;
+    }
+
+    public void setRiskEngineScore(Integer riskEngineScore) {
+        this.riskEngineScore = riskEngineScore;
+    }
+
+    public RiskTier getRiskEngineTier() {
+        return riskEngineTier;
+    }
+
+    public void setRiskEngineTier(RiskTier riskEngineTier) {
+        this.riskEngineTier = riskEngineTier;
+    }
+
+    public Boolean getRiskEngineAvailable() {
+        return riskEngineAvailable;
+    }
+
+    public void setRiskEngineAvailable(Boolean riskEngineAvailable) {
+        this.riskEngineAvailable = riskEngineAvailable;
+    }
+
+    public Integer getPolicyVersion() {
+        return policyVersion;
+    }
+
+    public void setPolicyVersion(Integer policyVersion) {
+        this.policyVersion = policyVersion;
+    }
+
+    public String getPolicyRuleId() {
+        return policyRuleId;
+    }
+
+    public void setPolicyRuleId(String policyRuleId) {
+        this.policyRuleId = policyRuleId;
+    }
+
+    public UUID getClaimedRequestId() {
+        return claimedRequestId;
+    }
+
+    public void setClaimedRequestId(UUID claimedRequestId) {
+        this.claimedRequestId = claimedRequestId;
+    }
+
+    /**
+     * The score that drove the decision: the highest of the policy score, the Risk Engine score (including the
+     * fail-safe 65) and the trajectory score. The same rule as {@code EvaluationResponse.effectiveRiskScore}.
+     */
+    public int getEffectiveRiskScore() {
+        int effective = riskScore;
+        if (riskEngineScore != null) {
+            effective = Math.max(effective, riskEngineScore);
+        }
+        if (trajectoryScore != null) {
+            effective = Math.max(effective, trajectoryScore);
+        }
+        return effective;
+    }
+
     public Instant getTimestamp() {
         return timestamp;
     }
@@ -327,6 +449,14 @@ public class AuditLog {
         private RiskTier trajectoryTier;
         private String trajectoryReason;
         private EscalationSource escalatedBy;
+        private InspectionVerdict inspectionVerdict;
+        private List<Finding> inspectionFindings;
+        private Integer riskEngineScore;
+        private RiskTier riskEngineTier;
+        private Boolean riskEngineAvailable;
+        private UUID claimedRequestId;
+        private Integer policyVersion;
+        private String policyRuleId;
         private Instant timestamp;
 
         public Builder id(UUID id) {
@@ -434,8 +564,47 @@ public class AuditLog {
             return this;
         }
 
+        public Builder inspectionVerdict(InspectionVerdict inspectionVerdict) {
+            this.inspectionVerdict = inspectionVerdict;
+            return this;
+        }
+
+        public Builder inspectionFindings(List<Finding> inspectionFindings) {
+            this.inspectionFindings = inspectionFindings;
+            return this;
+        }
+
+        /** The Risk Engine result (V14); null leaves the three columns NULL (not consulted). */
+        public Builder riskEngine(com.agentshield.riskengine.RiskAssessment assessment) {
+            this.riskEngineScore = assessment == null ? null : assessment.riskScore();
+            this.riskEngineTier = assessment == null ? null : assessment.riskTier();
+            this.riskEngineAvailable = assessment == null ? null : assessment.engineAvailable();
+            return this;
+        }
+
+        /** The deciding policy version and rule (V15). Both null when the policy did not decide. */
+        public Builder policy(Integer policyVersion, String policyRuleId) {
+            this.policyVersion = policyVersion;
+            this.policyRuleId = policyRuleId;
+            return this;
+        }
+
+        public Builder claimedRequestId(UUID claimedRequestId) {
+            this.claimedRequestId = claimedRequestId;
+            return this;
+        }
+
         public AuditLog build() {
-            return new AuditLog(id, requestId, agentId, sessionId, tool, action, resource, resourceSensitivity, decision, riskScore, reason, actionOutcome, registeredAgentId, registeredToolId, authorizationResult, authorizationReason, trajectoryScore, trajectoryTier, trajectoryReason, escalatedBy, timestamp);
+            AuditLog log = new AuditLog(id, requestId, agentId, sessionId, tool, action, resource, resourceSensitivity, decision, riskScore, reason, actionOutcome, registeredAgentId, registeredToolId, authorizationResult, authorizationReason, trajectoryScore, trajectoryTier, trajectoryReason, escalatedBy, timestamp);
+            log.setInspectionVerdict(inspectionVerdict);
+            log.setInspectionFindings(inspectionFindings);
+            log.setRiskEngineScore(riskEngineScore);
+            log.setRiskEngineTier(riskEngineTier);
+            log.setRiskEngineAvailable(riskEngineAvailable);
+            log.setClaimedRequestId(claimedRequestId);
+            log.setPolicyVersion(policyVersion);
+            log.setPolicyRuleId(policyRuleId);
+            return log;
         }
     }
 }

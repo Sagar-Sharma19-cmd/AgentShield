@@ -17,7 +17,7 @@ interface AgentRegistryCardsProps {
  */
 export function AgentRegistryCards({ agents, selectedId, onSelect }: AgentRegistryCardsProps) {
   return (
-    <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-card md:hidden" aria-label="Registered agents">
+    <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[16px] bg-card md:hidden" aria-label="Registered agents">
       {agents.map((agent) => {
         const selected = agent.id === selectedId;
         return (
@@ -33,7 +33,9 @@ export function AgentRegistryCards({ agents, selectedId, onSelect }: AgentRegist
               )}
             >
               <span className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate font-mono text-sm font-medium">{agent.name}</span>
+                <span title={agent.name} className="min-w-0 font-mono text-sm font-medium [overflow-wrap:anywhere]">
+                  {agent.name}
+                </span>
                 <AgentStatusBadge status={agent.status} />
               </span>
               <span className="flex items-center justify-between gap-3 text-xs text-muted-foreground">

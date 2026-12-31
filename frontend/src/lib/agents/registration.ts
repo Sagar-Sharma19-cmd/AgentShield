@@ -1,3 +1,4 @@
+import { rejectedSentence } from "@/lib/auth/credential-copy";
 import { ApiError } from "@/lib/api/client";
 import type { AgentCreateRequest } from "@/types/api";
 
@@ -51,7 +52,7 @@ export function validateAgentRegistration(
 export function describeRegistrationError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403) {
-      return "AgentShield rejected the admin key. Lock the console and unlock it again.";
+      return rejectedSentence();
     }
     if (error.status === 400) return "AgentShield did not accept these details. Check the highlighted fields.";
     if (error.status === 409) return "An agent with this name may already exist. Choose a different name.";

@@ -1,5 +1,7 @@
 package com.agentshield.permission;
 
+import com.agentshield.adminaudit.AdminAction;
+import com.agentshield.adminaudit.AdminAuditService;
 import com.agentshield.dto.PermissionCreateRequest;
 import com.agentshield.dto.PermissionResponse;
 import jakarta.validation.Valid;
@@ -26,14 +28,20 @@ public class PermissionController {
 
     private final PermissionService permissionService;
 
+    private final AdminAuditService adminAudit;
+
     @Autowired
-    public PermissionController(PermissionService permissionService) {
+    public PermissionController(PermissionService permissionService, AdminAuditService adminAudit) {
         this.permissionService = permissionService;
+        this.adminAudit = adminAudit;
     }
 
     @PostMapping
     public ResponseEntity<PermissionResponse> grantPermission(@Valid @RequestBody PermissionCreateRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(permissionService.grantPermission(request));
+        PermissionResponse granted = permissionService.grantPermission(request);
+        adminAudit.record(AdminAction.GRANT_CREATED, granted.id().toString(), "agent " + granted.agentName()
+                + ", tool " + granted.toolName() + ", actions " + granted.allowedActions() + ", enabled " + granted.enabled());
+        return ResponseEntity.status(HttpStatus.CREATED).body(granted);
     }
 
     @GetMapping("/agent/{agentId}")
@@ -44,6 +52,7 @@ public class PermissionController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> revokePermission(@PathVariable UUID id) {
         permissionService.revokePermission(id);
+        adminAudit.record(AdminAction.GRANT_REVOKED, id.toString(), null);
         return ResponseEntity.noContent().build();
     }
 }

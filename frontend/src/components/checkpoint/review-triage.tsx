@@ -3,14 +3,15 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CircleCheck } from "lucide-react";
 import { SectionError } from "@/components/dashboard/section-states";
+import { ExpiryCountdown } from "@/components/reviews/expiry-countdown";
 import { ReviewStatusBadge } from "@/components/reviews/review-status-badge";
+import { useNow } from "@/components/reviews/use-review-clock";
 import { RiskTierBadge } from "@/components/security/risk-tier-badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { openReviews, triageKey } from "@/lib/checkpoint/triage";
-import { formatTimestamp } from "@/lib/format";
 import { ACTION_LABELS } from "@/lib/labels";
 import { useReviewsByStatus } from "@/lib/queries/reviews";
 import { buildReviewHref } from "@/lib/reviews/model";
@@ -27,7 +28,7 @@ const TRIAGE_LIMIT = 6;
  * listbox. J/K move, Enter opens the review, A/R open the existing confirmation on the Reviews page.
  * Nothing is decided from here: every decision still goes through that confirmation dialog.
  */
-export function ReviewTriage() {
+export function ReviewTriage({ embedded = false }: { embedded?: boolean }) {
   const pending = useReviewsByStatus("PENDING");
   const inReview = useReviewsByStatus("IN_REVIEW");
   const all = openReviews(pending.data, inReview.data);
@@ -37,9 +38,10 @@ export function ReviewTriage() {
 
   return (
     <CheckpointPanel
+      className={embedded ? "rounded-none bg-transparent p-0 md:p-0" : undefined}
       eyebrow="Review triage"
       title={all.length > 0 ? `${all.length} open ${all.length === 1 ? "review" : "reviews"}` : "Open reviews"}
-      description="Requests the gateway held for a human decision."
+      description="Held for a human decision, soonest to expire first."
       action={
         <Button asChild variant="ghost" size="sm">
           <Link href={buildReviewHref({ status: "PENDING" })}>
@@ -78,6 +80,7 @@ function TriageList({ reviews, hiddenCount }: { reviews: ReviewRequestResponse[]
   const router = useRouter();
   const baseId = useId();
   const hintId = useId();
+  const now = useNow();
   const [activeIndex, setActiveIndex] = useState(0);
   const [hint, setHint] = useState("");
   const active = Math.min(activeIndex, reviews.length - 1);
@@ -120,7 +123,7 @@ function TriageList({ reviews, hiddenCount }: { reviews: ReviewRequestResponse[]
         aria-activedescendant={optionId(active)}
         aria-describedby={hintId}
         onKeyDown={onKeyDown}
-        className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border outline-none focus-visible:ring-3 focus-visible:ring-ring/60"
+        className="-mx-2 flex flex-col gap-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/60 rounded-[10px]"
       >
         {reviews.map((review, index) => {
           const selected = index === active;
@@ -135,39 +138,41 @@ function TriageList({ reviews, hiddenCount }: { reviews: ReviewRequestResponse[]
                 open(review);
               }}
               className={cn(
-                "relative flex cursor-pointer flex-col gap-2 px-3 py-2.5 transition-colors duration-150 motion-reduce:transition-none",
-                selected ? "bg-muted" : "hover:bg-muted/50",
+                "relative flex cursor-pointer flex-col gap-1.5 rounded-[10px] px-3 py-2.5 transition-colors duration-150 motion-reduce:transition-none",
+                selected ? "bg-background" : "hover:bg-background/70",
               )}
             >
               {selected ? <span aria-hidden="true" className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-primary" /> : null}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <RiskTierBadge tier={review.riskTier} />
-                  <span className="font-mono text-xs tabular-nums">
-                    {review.riskScore}
-                    <span className="text-muted-foreground">/100</span>
+              <div className="flex items-center justify-between gap-3">
+                <p className="min-w-0 truncate text-sm">
+                  <span className="font-medium">{ACTION_LABELS[review.action]}</span>
+                  <span className="text-muted-foreground"> · {review.tool} · </span>
+                  <span title={review.resource} className="font-mono text-xs">
+                    {review.resource}
                   </span>
-                  {review.trajectoryScore !== null ? (
-                    <span className="rounded-md border border-border px-1.5 font-mono text-[0.6875rem] leading-5 text-muted-foreground">
-                      Trajectory <span className="text-foreground tabular-nums">{review.trajectoryScore}</span>
-                    </span>
-                  ) : null}
-                </div>
-                <ReviewStatusBadge status={review.status} />
+                </p>
+                <RiskTierBadge tier={review.riskTier} />
               </div>
-              <p className="min-w-0 truncate text-sm">
-                <span className="font-medium">{ACTION_LABELS[review.action]}</span>
-                <span className="text-muted-foreground"> with </span>
-                <span className="font-mono text-xs">{review.tool}</span>
-                <span className="text-muted-foreground"> on </span>
-                <span className="font-mono text-xs">{review.resource}</span>
-              </p>
-              <p className="flex flex-wrap justify-between gap-2 font-mono text-[0.6875rem] text-muted-foreground">
-                <span className="truncate">{review.agentId}</span>
-                <time dateTime={review.createdAt} className="tabular-nums">
-                  {formatTimestamp(review.createdAt)}
-                </time>
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+                <span className="flex min-w-0 items-center gap-3 text-muted-foreground">
+                  <span className="truncate">{review.agentId}</span>
+                  <ExpiryCountdown review={review} now={now} />
+                </span>
+                {review.status === "IN_REVIEW" ? (
+                  <span
+                    aria-hidden="true"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      router.push(buildReviewHref({ status: review.status, review: review.id, confirm: "approve" }));
+                    }}
+                    className="font-medium text-primary hover:underline"
+                  >
+                    Approve…
+                  </span>
+                ) : (
+                  <ReviewStatusBadge status={review.status} />
+                )}
+              </div>
             </li>
           );
         })}
@@ -182,7 +187,6 @@ function TriageList({ reviews, hiddenCount }: { reviews: ReviewRequestResponse[]
         </p>
         {hiddenCount > 0 ? <span>{hiddenCount} more on the Reviews page</span> : null}
       </div>
-      <p className="text-xs text-muted-foreground">A and R open the confirmation on the Reviews page. Nothing is decided here.</p>
       <p id={hintId} role="status" className={cn("text-xs text-warning-text", !hint && "sr-only")}>
         {hint}
       </p>
@@ -192,13 +196,10 @@ function TriageList({ reviews, hiddenCount }: { reviews: ReviewRequestResponse[]
 
 function TriageEmpty() {
   return (
-    <div className="flex flex-1 flex-col items-start gap-3 rounded-lg border border-dashed border-border px-4 py-6">
-      <p className="text-sm font-medium">Nothing is waiting for a decision.</p>
-      <p className="max-w-sm text-sm text-muted-foreground">
-        When the gateway holds a request, it lands here, ready to triage from the keyboard: <Kbd>J</Kbd> <Kbd>K</Kbd> to
-        move, <Kbd>↵</Kbd> to open.
-      </p>
-      <Button asChild variant="outline" size="sm">
+    <div className="flex flex-1 flex-col items-center gap-2 px-4 py-8 text-center">
+      <CircleCheck aria-hidden="true" className="size-6 text-muted-foreground" />
+      <p className="text-sm text-muted-foreground">Nothing is waiting for a decision.</p>
+      <Button asChild variant="ghost" size="sm">
         <Link href={buildReviewHref({ status: "APPROVED" })}>See decided reviews</Link>
       </Button>
     </div>
@@ -207,7 +208,7 @@ function TriageEmpty() {
 
 function TriageSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading open reviews" className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border">
+    <div aria-busy="true" aria-label="Loading open reviews" className="flex flex-col gap-2">
       {Array.from({ length: 3 }, (_, index) => (
         <div key={index} className="flex flex-col gap-2 px-3 py-2.5">
           <div className="flex justify-between">

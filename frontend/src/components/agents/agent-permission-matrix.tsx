@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { Check, Minus, ShieldAlert } from "lucide-react";
 import { ToolStatusBadge } from "@/components/tools/tool-status-badge";
 import { ToolTypeIcon } from "@/components/tools/tool-type-icon";
@@ -183,23 +184,35 @@ function RowAction({
     return (
       <span className="inline-flex flex-wrap justify-end gap-1.5">
         {onEditGrant && (
-          <Button variant="outline" size="sm" onClick={() => onEditGrant(row)}>
-            Edit grant<span className="sr-only"> for {row.toolName}</span>
-          </Button>
+          <RoleGate need="manage">
+            {(allowed) => (
+              <Button variant="outline" size="sm" disabled={!allowed} onClick={() => onEditGrant(row)}>
+                Edit grant<span className="sr-only"> for {row.toolName}</span>
+              </Button>
+            )}
+          </RoleGate>
         )}
         {onRevokeGrant && (
-          <Button variant="ghost" size="sm" className="text-danger-text hover:text-danger-text" onClick={() => onRevokeGrant(row)}>
-            Revoke<span className="sr-only"> grant for {row.toolName}</span>
-          </Button>
+          <RoleGate need="manage">
+            {(allowed) => (
+              <Button variant="ghost" size="sm" disabled={!allowed} className="text-danger-text hover:text-danger-text" onClick={() => onRevokeGrant(row)}>
+                Revoke<span className="sr-only"> grant for {row.toolName}</span>
+              </Button>
+            )}
+          </RoleGate>
         )}
       </span>
     );
   }
   if (!row.grant && onGrantTool) {
     return (
-      <Button variant="ghost" size="sm" onClick={() => onGrantTool(row)}>
-        Grant<span className="sr-only"> {row.toolName}</span>
-      </Button>
+      <RoleGate need="manage">
+        {(allowed) => (
+          <Button variant="ghost" size="sm" disabled={!allowed} onClick={() => onGrantTool(row)}>
+            Grant<span className="sr-only"> {row.toolName}</span>
+          </Button>
+        )}
+      </RoleGate>
     );
   }
   return null;

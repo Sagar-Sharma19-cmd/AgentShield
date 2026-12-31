@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleGate } from "@/components/auth/role-gate";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { OneTimeKeyDialog } from "@/components/agents/one-time-key-dialog";
@@ -32,10 +33,14 @@ export function RegisterAgentFlow() {
 
   return (
     <>
-      <Button size="sm" onClick={() => setFormOpen(true)}>
-        <Plus aria-hidden="true" />
-        Register agent
-      </Button>
+      <RoleGate need="manage">
+        {(allowed) => (
+          <Button size="sm" disabled={!allowed} onClick={() => setFormOpen(true)}>
+            <Plus aria-hidden="true" />
+            Register agent
+          </Button>
+        )}
+      </RoleGate>
 
       {formOpen && (
         <RegisterAgentForm

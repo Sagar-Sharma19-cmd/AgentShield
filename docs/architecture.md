@@ -40,6 +40,13 @@ Milestone 1C makes the **WHO** verifiable: every gateway request must be authent
 │              │ AUTHORIZED                   │ anything else   │
 │              ▼                              ▼                 │
 │   ┌───────────────────────┐          DENY (risk 100)          │
+│   │   ContentInspector    │               │                   │
+│   │ (V13: the resource,   │               │                   │
+│   │  plus any arguments)  │               │                   │
+│   └──────────┬────────────┘               │                   │
+│ CLEAN/REVIEW │ DENY: secret ──────────────┤ (risk 90, no      │
+│              ▼                            │  Risk Engine)     │
+│   ┌───────────────────────┐               │                   │
 │   │     PolicyEngine      │               │                   │
 │   │ resource/action risk  │               │                   │
 │   └──────────┬────────────┘               │                   │
@@ -93,7 +100,10 @@ com.agentshield.permission  — AgentToolPermission entity + repository, Permiss
                               PermissionController, PermissionEngine, AuthorizationDecision
 com.agentshield.security    — SecurityConfig (filter chains), Agent/Admin API key filters,
                               AgentApiKeyAuthenticator, ApiKeyGenerator, ApiKeyHasher, AuthenticatedAgent
-com.agentshield.policy      — PolicyEngine & deterministic risk baseline
+com.agentshield.policy      — Policies as code (P1): PolicyParser (YAML -> CompiledPolicy), PolicyEngine
+                              (active snapshot in an AtomicReference), PolicyInvariants (guard rails),
+                              PolicyService / PolicyController (drafts, dry-run test, activate, rollback),
+                              PolicyVersion / PolicyActivation entities. See docs/policies.md
 com.agentshield.riskengine  — RiskEngineClient / HttpRiskEngineClient (calls the Python Risk Engine),
                               RiskAssessment, RiskFactor, RiskAssessmentRecord/Repository/Service
                               (risk_assessments persistence)
@@ -192,24 +202,60 @@ environment — means a leaked database dump alone cannot be used to verify cand
 
 ### Admin API key
 
-`/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**` and
-`/api/v1/audit/**` require `X-Admin-API-Key`. The configured key is compared as a SHA-256
+`/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**`,
+`/api/v1/audit/**` and `/api/v1/policies/**` require `X-Admin-API-Key`. The configured key is compared as a SHA-256
 digest with `MessageDigest.isEqual` (constant time, length-independent). Agent keys are never
 accepted on admin endpoints, and the admin key is never accepted on the gateway.
+
+Since L1 the admin key is the **break-glass** credential for scripts and emergencies. People sign in with
+operator accounts (below). The key works exactly as before: no session, no cookie, no CSRF.
 
 ### Security filter chains
 
 | Order | Paths | Credential | Role |
 |-------|-------|-----------|------|
 | 1 | `/api/v1/gateway/**` | agent API key | `ROLE_AGENT` |
-| 2 | `/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**`, `/api/v1/audit/**` | admin API key | `ROLE_ADMIN` |
+| 2 | `/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**`, `/api/v1/audit/**`, `/api/v1/policies/**`, `/api/v1/operators/**`, `/api/v1/admin-audit/**`, `/api/v1/auth/**` | admin API key **or** operator session | `ROLE_ADMIN` (key), or the operator's `ROLE_ADMIN` / `ROLE_REVIEWER` / `ROLE_VIEWER` |
 | 3 | `/actuator/health`, `/actuator/info`, `/error` | none | public |
 | 3 | everything else | — | denied |
 
-All chains are stateless (no sessions or cookies), so CSRF protection is disabled. HTTP Basic,
+Chains 1 and 3 are stateless (no sessions or cookies), so CSRF protection is disabled there. Chain 2 is described
+in [Operator login](#operator-login-l1). HTTP Basic,
 form login and Spring's generated default user are disabled. 401 responses use the standard
 `ErrorResponse` JSON body with a `WWW-Authenticate` header and the same message for missing,
 malformed and unknown keys.
+
+### Operator login (L1)
+
+Full detail and the first-admin procedure: `docs/operator-login.md`.
+
+- **Accounts:** `operators` (V16). Passwords are BCrypt (strength 12), 12–72 bytes, never logged or returned.
+- **Sessions:** server-side `HttpSession` created only by `POST /api/v1/auth/login` (the old session is discarded,
+  the CSRF token rotated). Cookie `HttpOnly`, `SameSite=Strict`, `Secure` whenever the request is HTTPS; over plain
+  HTTP, sign-in is refused unless the host is loopback (`AGENTSHIELD_SESSION_ALLOW_PLAIN_HTTP=true` overrides).
+  30 min idle timeout. `OperatorSessionFilter` re-reads the operator on every request, so a disable or role change
+  applies on the next request. Spring's `SessionManagementFilter` is disabled so admin-key requests never create a
+  session.
+- **CSRF:** cookie-to-header (`XSRF-TOKEN` cookie, `X-XSRF-TOKEN` header), required on unsafe methods for any request
+  with a session and for every `/api/v1/auth/**` call. Not required with the admin-key header, which a cross-site
+  page cannot send and which never falls back to the cookie (a wrong key is 401 even with a valid session).
+- **Login:** one generic 401 `Invalid email or password` for every failure; unknown emails still run a BCrypt
+  comparison. After 5 failures for one email within 15 minutes, each further attempt must wait 30 s after the
+  previous one (429 + `Retry-After`). In memory, per instance, lost on restart (`LoginThrottle`).
+- **First admin:** with an empty `operators` table the backend logs a one-time setup token at startup (only its
+  SHA-256 is kept, in memory). `POST /api/v1/auth/setup` creates the first ADMIN; afterwards it is 404.
+- **Roles** (enforced in `SecurityConfig`): VIEWER = every GET; REVIEWER = VIEWER + `POST /reviews/{id}/start|approve|reject`;
+  ADMIN = everything (agents, tools, grants, policies including dry-run, operators, admin log). Admin key = ADMIN.
+- **Reviewer:** with a session, approve/reject record the operator's display name and ignore any `reviewer` in the
+  body. With the admin key, the typed `reviewer` is required, as before.
+- **Admin audit log:** `admin_audit_log`, written by `AdminAuditService` for login success/failure (email only),
+  logout, setup, operator create/role/disable/enable, review approve/reject, policy activate/rollback, agent
+  create/suspend/revoke/reactivate/key rotation, grant create/revoke and tool register/status. Actor is the
+  operator's email or `admin-key`. `hash = SHA-256(prev_hash, at, actor, action, target, detail)` with
+  length-prefixed fields (`AdminAuditHasher`); `GET /api/v1/admin-audit?verify=true` recomputes the chain and reports
+  the first broken row. The chain makes edits and deletions **detectable**, not impossible: anyone with database
+  write access can rewrite the whole chain from a row onward. Appends are serialized in one JVM (single backend
+  instance assumed) and are best effort (a failed append is logged, the action is not undone).
 
 ### Required secrets
 
@@ -290,8 +336,10 @@ Authentication happens first, in the Spring Security filter. Authorization is th
 | 5 | No grant for (agent, tool) | `UNAUTHORIZED` | **DENY** |
 | 6 | Grant disabled | `PERMISSION_DISABLED` | **DENY** |
 | 7 | Action not in grant | `UNAUTHORIZED` | **DENY** |
-| 8 | All checks pass | `AUTHORIZED` | → continue to PolicyEngine |
-| 9 | Policy: dangerous resource/action (secrets, prod DELETE) | `AUTHORIZED` | **DENY** (Risk Engine not consulted) |
+| 8 | All checks pass | `AUTHORIZED` | → continue to content inspection |
+| 8a | Content inspection (V13; V13.1: the resource on every request, plus `arguments` when sent): a secret | `AUTHORIZED` | **DENY** (`escalatedBy = INSPECTION`, risk 90; Policy, Risk Engine and trajectory not consulted; no decision token) |
+| 8b | Content inspection: personal data or prompt injection | `AUTHORIZED` | Raises a policy ALLOW to **REVIEW** (`escalatedBy = INSPECTION`); a policy REVIEW/DENY keeps its own attribution |
+| 9 | Policy (the ACTIVE versioned YAML policy, P1): dangerous resource/action (secrets, prod DELETE) | `AUTHORIZED` | **DENY** (Risk Engine not consulted) |
 | 10 | Policy: potentially risky (non-prod DELETE, EXECUTE, EXTERNAL_REQUEST) | `AUTHORIZED` | **REVIEW** → Risk Engine may escalate to DENY |
 | 11 | Otherwise | `AUTHORIZED` | **ALLOW** → Risk Engine may escalate to REVIEW/DENY |
 | 12 | Final decision is not DENY: trajectory tier HIGH/CRITICAL on an ALLOW | `AUTHORIZED` | **ALLOW → REVIEW** (trajectory escalation; never DENY). See [Trajectory Analysis](#trajectory-analysis) |
@@ -299,9 +347,15 @@ Authentication happens first, in the Spring Security filter. Authorization is th
 
 Key properties:
 
+- **Policies are versioned YAML (P1).** Rows 9–11 describe the seeded policy (version 1, the original Java rules,
+  identical outcomes). An admin can change the rules through `/api/v1/policies` without a restart; activation is
+  refused if a guard-rail invariant fails. Each audit row records the deciding `policy_version` and
+  `policy_rule_id`. Content inspection (8a/8b) is a separate step and is not part of the YAML. See
+  [`docs/policies.md`](policies.md).
 - **The PolicyEngine is never consulted for unauthorized requests**, so it cannot override a missing permission. It can only tighten (REVIEW / DENY) what authorization already permitted.
 - **The Risk Engine is never consulted after a DENY** (from either PermissionEngine or PolicyEngine) — see [Risk Engine Integration](#risk-engine-integration). It can only escalate an ALLOW or REVIEW, never grant or downgrade.
 - **Trajectory analysis is also escalate-only.** It runs after the Risk Engine, only when the decision is not already DENY. It can change an ALLOW to REVIEW and nothing else. It never produces DENY and never downgrades a decision. See [Trajectory Analysis](#trajectory-analysis).
+- **Content inspection** runs after authorization and before policy. It inspects the resource string on every request (V13.1) and the `arguments` when they are sent; with no arguments and a clean resource the row records `CLEAN` and `[]`. It never lowers a decision. Findings are stored redacted (category, type, JSON path, preview such as `AKIA… (20 chars)`); raw argument values are never persisted, logged or returned. The decision token carries an `args` claim (SHA-256 of the canonical arguments), and redeem rejects different arguments. `POST /api/v1/gateway/inspect` scans tool output and returns it with each finding replaced by `[REDACTED:<TYPE>]`. Each detector can be switched off with `agentshield.inspection.<name>.enabled=false`, and the whole stage with `agentshield.inspection.enabled=false`.
 - **Authorization denials** are returned with `riskScore = 100` and recorded with `resourceSensitivity = CRITICAL` (fail-closed maximum). These values describe the authorization failure; the resource itself was not classified.
 - Every response includes `authorizationResult`, and every decision — authorization, policy, or risk-escalated — is written to `audit_logs`.
 - **Impersonation is blocked and audited:** an agent that authenticates with its own key but claims another agent's `agentId` gets `AGENT_IDENTITY_MISMATCH`. It can never borrow the other agent's permissions.
@@ -345,12 +399,19 @@ final decision ── audited (audit_logs, unchanged schema) ── risk assessm
   `reason="risk_engine_unavailable"`, `engineAvailable=false`) instead of throwing or defaulting
   to "no risk". Combined with an existing ALLOW, this fallback escalates to REVIEW.
 - **Timeout is enforced on the wire**, not just configured: `agentshield.risk-engine.timeout-ms`
-  (default 300) sets both the connect and read timeout on the underlying
-  `SimpleClientHttpRequestFactory`, so a slow or hanging Risk Engine cannot block the gateway
-  past that bound. No retries are performed (a retry could multiply the timeout budget).
+  (default 1000) sets both the connect and read timeout on the underlying
+  `SimpleClientHttpRequestFactory`. A timeout or connection error is retried
+  `agentshield.risk-engine.max-retries` times (default 1, allowed 0–3) after a 100 ms pause; an HTTP
+  error status or an unreadable answer is not retried. With the defaults a slow engine costs at most
+  about 2 × 1000 ms + 100 ms before the fallback. (The default was 300 ms with no retry until M1.1;
+  under CPU load the engine missed it and harmless READs went to review.)
 - **Configuration:** `agentshield.risk-engine.url` (env `RISK_ENGINE_URL`, default
-  `http://localhost:8000`) and `agentshield.risk-engine.timeout-ms` (env
-  `RISK_ENGINE_TIMEOUT_MS`, default `300`).
+  `http://localhost:8000`), `agentshield.risk-engine.timeout-ms` (env `RISK_ENGINE_TIMEOUT_MS`,
+  default `1000`) and `agentshield.risk-engine.max-retries` (env `RISK_ENGINE_MAX_RETRIES`, default `1`).
+- **On the audit row (V14):** the engine's score, tier and `risk_engine_available` are also stored on
+  the `audit_logs` row, so Activity can show the effective score (the highest of the policy, Risk
+  Engine and trajectory scores, the same number the review shows) and say when the engine did not
+  respond and the gateway failed safe. `risk_score` keeps its meaning: the policy result's score.
 - **Persistence:** every Risk Engine consultation (successful or fallback) is persisted to
   `risk_assessments` (id, request_id, risk_score, risk_tier, factors as JSON text, reason,
   engine_available, created_at), correlated with the `audit_logs` row for the same request via
@@ -435,7 +496,9 @@ fails the request rather than producing a silent decision.
 
 - **Cooperative enforcement.** The gateway is the only path AgentShield controls. A tool that the
   agent calls directly, without going through `/api/v1/gateway/evaluate`, is not seen by trajectory
-  analysis or by any other gateway check.
+  analysis or by any other gateway check. Decision tokens (see "Enforcement: decision tokens and the
+  command guard") make a guarded command depend on a real, unspent decision, but they do not stop an
+  agent that bypasses the guard.
 - **Bounded window.** Only the last 10 audit rows for the session are considered. Older behaviour
   is invisible, and a sequence longer than 10 requests can be missed.
 - **Client-supplied session identity.** `sessionId` comes from the request body. Each agent chooses
@@ -586,6 +649,13 @@ Agent (agent API key)            Gateway / ReviewRequestService               Op
   request and nothing else. A claim is not a permission grant, does not change `agent_tool_permissions`,
   and does not affect any future gateway decision. The simulator refuses to run anything whose
   tool/action/resource differs from the claim.
+- **Claim audit row (V14).** A successful claim writes one `audit_logs` row in the same transaction as
+  the `UPDATE`: decision `ALLOW`, the claimed tool, action and resource, reason `Approved by <reviewer>;
+  claimed once by the agent.`, and `claimed_request_id` = the original request id. It has its own
+  `request_id`, so `GET /api/v1/audit/{requestId}` still returns one row per request. A refused claim
+  writes nothing. Activity shows the row as **Approval claimed**. It is left out of trajectory history
+  (a claim repeats a request already in the session) and out of pipeline runs. How claims work is
+  unchanged.
 - **Expiry.** `expires_at = created_at + agentshield.review.ttl-minutes` (env
   `AGENTSHIELD_REVIEW_TTL_MINUTES`, default 30). Start, approve, reject and claim on an expired review
   answer **409**. Responses carry `expired`, computed from the injected `Clock` when the response is built.
@@ -610,6 +680,7 @@ Each gateway evaluation writes one `audit_logs` row containing the original requ
 | `authorization_reason` | Human-readable reason from `PermissionEngine` |
 | `trajectory_score` / `trajectory_tier` / `trajectory_reason` | Trajectory signal (V9). NULL means not evaluated. See [Trajectory Analysis](#trajectory-analysis) |
 | `escalated_by` | `NONE`, `RISK_ENGINE` or `TRAJECTORY` (V9). NULL means not recorded (rows written before V9) |
+| `policy_version` / `policy_rule_id` | The policy version and rule that decided (V15). `default` when no rule matched; version 0 is the bundled fail-safe default. Both NULL when the policy did not decide (authorization or inspection denial, output inspection, approval claim) and on rows before V15 |
 
 The new columns are nullable, so rows written before Milestone 1B remain valid. No credentials or secrets are stored.
 
@@ -689,10 +760,23 @@ GET /api/v1/audit?agentId=&decision=&authorizationResult=&from=&to=&page=&size=
 
 | V11 | `V11__add_review_request_escalated_by.sql` | Review attribution (F5.1): `review_requests.escalated_by` (VARCHAR 20, same CHECK values as `audit_logs.escalated_by`: `NONE`, `RISK_ENGINE`, `TRAJECTORY`; NULL = not recorded). Written by the gateway with the same value as the audit row. Backfill: from the `audit_logs` row with the same `request_id` |
 
-- **Reserved:** V12–V14 are reserved for the resource-impact design (`docs/resource-impact-design.md`, M3.4 Stage 0; it was planned as V10–V12 before B3 took V10, then V11–V13 before F5.1 took V11). They are design only, and no migration file exists for them yet.
+| V12 | `V12__add_decision_redemptions.sql` | Decision tokens (E1): `decision_redemptions` (`jti` UUID PK = gateway request id, `registered_agent_id` UUID NOT NULL, `tool`, `action` with CHECK, `resource_hash` VARCHAR(64), `redeemed_at`) and index `idx_decision_redemptions_agent`. The primary key makes each token redeemable once |
+
+| V13 | `V13__add_content_inspection.sql` | Content inspection: `audit_logs.inspection_verdict` and `inspection_findings` (redacted JSON), `review_requests.inspection_findings` and `args_sha256`, and `INSPECTION` added to both `escalated_by` CHECKs |
+
+| V14 | `V14__add_audit_risk_engine_available.sql` | M1.1: `audit_logs.risk_engine_score`, `risk_engine_tier`, `risk_engine_available` (the Risk Engine's own result; all three NULL when it was not consulted, CHECK that they are set together) and `claimed_request_id` (set only on an "approval claimed" row, indexed). Backfill: the Risk Engine columns from `risk_assessments` for the same `request_id` |
+
+| V16 | `V16__add_operators.sql` | Operator login (L1): `operators` (email unique and lower-case by CHECK, display_name, BCrypt password_hash, role ADMIN/REVIEWER/VIEWER, status ACTIVE/DISABLED, created_at, last_login_at) and `admin_audit_log` (identity id, at, actor, action, target, detail, prev_hash, hash unique), a SHA-256 hash chain (see [Operator login](#operator-login-l1)) |
+
+| V15 | `V15__add_policy_versions.sql` | Policies as code (P1): `policy_versions` (version unique, YAML, sha256, status DRAFT/ACTIVE/ARCHIVED, note, created_by, timestamps), `policy_activations` (from/to version with foreign keys, activated_by, kind ACTIVATE/ROLLBACK), `audit_logs.policy_version` and `policy_rule_id` (CHECK: set together). Exactly one ACTIVE version: a partial unique index on PostgreSQL, supplied through the Flyway placeholder `one_active_policy_index` (a plain index on H2, which has no partial indexes; `PolicyService` enforces it on both). Seed: version 1 = `policies/default-policy.yaml`, ACTIVE |
+
+- **Reserved:** V17 is reserved for the ML risk model (moved from V14 in M1.1, from V15 in P1, then from V16 in L1). V18–V20 are reserved for the resource-impact design (`docs/resource-impact-design.md`, M3.4 Stage 0; planned as V10–V12, then V11–V13, then V12–V14, then V15–V17, then V16–V18, then V17–V19, and moved each time a later phase took a number). They are design only, and no migration file exists for them yet.
 
 - `spring.jpa.hibernate.ddl-auto=validate` everywhere, **including tests**: the H2 test database is built by the same migrations, so any drift between entities and SQL fails the build.
-- Scripts use portable SQL that runs on both PostgreSQL and H2.
+- Scripts use portable SQL that runs on both PostgreSQL and H2. Where the two differ, a Flyway placeholder
+  carries the difference: `json_type` (V13, `jsonb` / `JSON`) and `one_active_policy_index` (V15). Both are set in
+  `application.properties` and overridden in `application-test.properties`; a standalone `Flyway.configure()` in
+  a test must pass both.
 - Enum columns have CHECK constraints. **Adding an enum value requires a new migration** that drops and re-creates the constraint (see V3).
 - **Upgrading a database created before Flyway** (by the old `ddl-auto=update`): start once with `SPRING_FLYWAY_BASELINE_ON_MIGRATE=true`. Flyway records the existing schema as V1 and applies V2+. Existing agents have no API key after the upgrade — issue one with `POST /api/v1/agents/{id}/rotate-key`. Without the flag, startup fails with a clear message and changes nothing.
 
@@ -706,19 +790,24 @@ GET /api/v1/audit?agentId=&decision=&authorizationResult=&from=&to=&page=&size=
 - **Authenticated identity** — the caller is identified by its API key, not by the request body; the body's `agentId` must match the key's owner.
 - **Credentials at rest** — only HMAC hashes of agent keys are stored; the pepper and admin key live only in the environment.
 - **Transport security is assumed** — API keys are bearer credentials, so AgentShield must be served over TLS (terminated by a reverse proxy or ingress) outside local development.
-- **Single admin credential** — one shared admin key with full administrative access (no per-operator identity or RBAC yet).
+- **Operator identity** — people sign in with their own accounts and roles (L1); the shared admin key remains as a break-glass credential with full access, recorded as `admin-key` in the admin log.
 - Error responses never echo database internals or credentials; reasons contain only registered names.
 
 ## Current Limitations
 
 - Failed authentications (401) are logged but not written to `audit_logs`, and there is no rate limiting or lockout (key entropy makes guessing infeasible, but floods are not throttled).
-- One shared admin key; no per-admin identity, RBAC or admin action audit trail.
+- The break-glass admin key is shared: actions taken with it are attributed to `admin-key`, not a person. Operator passwords cannot yet be changed or reset from the console (an admin can disable the account and create a new one). No MFA or SSO.
+- The login throttle is per email, in memory and per instance; it is not IP-based and does not survive a restart.
 - One active key per agent; rotation has no overlap/grace period, so the agent must switch to the new key immediately.
 - Changing the pepper invalidates all agent keys.
 - `/actuator/health` is public and shows component details (`show-details=always`).
 - Permissions cannot be edited in place; revoke (DELETE) and re-grant to change them.
 - Permissions are per (agent, tool, action) — no resource-path scoping yet (e.g. "READ only under `src/`").
-- PolicyEngine rules are hard-coded, not data-driven.
+- Policy rules are data (P1), but they match only on action, tool and resource string (not agent, session,
+  arguments or time). The guard-rail invariants are checked on fixed sample requests, not proven for every
+  resource. An activation changes only the backend instance that handled it until the others restart. Draft
+  creation and edits are not in an admin audit trail (activations and rollbacks are, in `policy_activations`).
+  See [`docs/policies.md`](policies.md#limitations).
 - The Risk Engine's own scoring is deterministic/rule-based (Phase 1); it is not a trained
   model, and it has no knowledge of agent history, request frequency, or session/trajectory
   context — each request is scored independently. See `docs/risk-engine.md`.
@@ -731,6 +820,13 @@ GET /api/v1/audit?agentId=&decision=&authorizationResult=&from=&to=&page=&size=
   [Trajectory Analysis](#trajectory-analysis).
 - The live alert feed (M4.2, frontend) polls `GET /api/v1/audit` every 10 seconds. It is pull-based,
   not push-based, so alerts can be up to one poll interval late.
+- Content inspection (V13) stores personal data found in the **resource** as-is: on the audit row and on the
+  review row, because review claim and decision-token redeem compare the exact resource string (redacting it
+  would break them). Only a secret in the resource is redacted, on the audit row (`[REDACTED:<TYPE>]`); that
+  request is denied, so no review row or token exists for it. Inspection is pattern-based (regex, checksums,
+  entropy), so it can miss encoded or split values and can flag ordinary text that matches an injection phrase.
+  Audit rows written before V13, and V13 rows without arguments written before V13.1, have NULL inspection
+  columns and show "Not recorded".
 - The human review workflow has no notifications (agents poll `GET /api/v1/gateway/reviews/{id}`), and
   no authenticated reviewer identity or RBAC: `reviewer` is a name the operator types while using the
   single shared admin key. Decisions and claims are stored on the review row but are not written to an
@@ -770,3 +866,85 @@ GET /api/v1/audit?agentId=&decision=&authorizationResult=&from=&to=&page=&size=
 
 All services will be orchestrated with Docker Compose for local development.
 Each service will have its own `Dockerfile`.
+
+---
+
+## Enforcement: decision tokens and the command guard (E1)
+
+**What is enforced now.**
+
+- Every `ALLOW` and every successful review claim returns a signed one-time decision token
+  (HS256, `nimbus-jose-jwt`). It names the verified agent, the tool, the action, a SHA-256 of the resource,
+  its source (`ALLOW` or `REVIEW_APPROVED`) and a short expiry (default 60 s). `DENY` and `REVIEW` never
+  carry a token.
+- `POST /api/v1/gateway/decisions/redeem` checks, in order: signature and expiry (401), that the token was
+  issued to the calling agent (403), that the agent is still `ACTIVE` (403, so suspending an agent stops
+  pending redemptions), that the tool, action and resource match (403), and then inserts the `jti` into
+  `decision_redemptions` (409 if it is already there). The insert is the one-time guarantee: concurrent
+  redeems have exactly one winner.
+- `agentshield-guard` (`guard/`) wraps a real command. It evaluates, waits for review if asked, redeems, and
+  only then runs the command with `subprocess.run(argv, shell=False)`. Any gateway or redeem error exits 5
+  without running anything (fail closed). The simulator's mock executor follows the same redeem-first rule.
+- Tokens and API keys are never logged by the backend, the SDK, the simulator or the guard.
+
+**What is still cooperative.**
+
+- The guard protects only commands run through it. An agent, script or person that runs `docker`,
+  `kubectl` or `git` directly is not stopped. The target systems (Docker, Kubernetes, registries) do not
+  check AgentShield tokens; doing that would need a plugin or admission controller in each target.
+- The resource string is what the caller declares. The guard does not parse the command to prove that it
+  touches only the declared resource.
+- The token is a bearer value within its short lifetime, bound to the agent's key by the `sub` check.
+
+### Guarded Jenkins pipeline (E2)
+
+The root `Jenkinsfile` runs on a local Jenkins and wraps every side-effecting command in `agentshield-guard`.
+Setup, expected results and troubleshooting are in `ci/jenkins/README.md`.
+
+```
+ Jenkins build #n  (session = BUILD_TAG = jenkins-agentshield-guarded-deploy-n, agent jenkins-ci-agent)
+ │
+ ├─ Setup ─────────── venv: pip install -e sdk/python -e guard   (unguarded: local checks only)
+ │
+ ├─ Build and test ── guard ─► POST /gateway/evaluate  docker WRITE image:agentshield-risk-engine:n
+ │                             ◄─ ALLOW + decisionToken
+ │                    guard ─► POST /gateway/decisions/redeem   ◄─ 200 (jti recorded once)
+ │                    guard ─► docker build --target test       (pytest; failure fails the build)
+ │                    guard ─► … same for the final image localhost:5001/agentshield-risk-engine:n
+ │
+ ├─ Attack (ATTACK) ─ guard ─► filesystem READ $WORKSPACE/.env  ◄─ DENY (policy: secret resource)
+ │                    exit 3, cat never runs ─► "Blocked by AgentShield", build fails
+ │
+ ├─ Push ──────────── guard ─► docker EXTERNAL_REQUEST registry:localhost:5001/…  ◄─ REVIEW
+ │                    guard polls GET /gateway/reviews/{id} every 3 s  ◄── operator approves in console
+ │                    guard ─► POST /gateway/reviews/{id}/claim  ◄─ decisionToken (REVIEW_APPROVED)
+ │                    guard ─► redeem ─► docker push localhost:5001/agentshield-risk-engine:n
+ │
+ ├─ Deploy staging ── guard ─► docker WRITE deploy/staging/risk-engine ─► ALLOW ─► redeem
+ │                    ─► ci/jenkins/deploy-staging.sh (pull from registry, replace container, :8100)
+ │
+ └─ Smoke test ────── guard ─► http READ http://localhost:8100/health ─► ALLOW ─► redeem ─► curl
+```
+
+Guard exit codes map to stage failures: 3 becomes "Blocked by AgentShield (denied or rejected)", and 4 or 5
+becomes "AgentShield could not authorize (fail closed)". The console's CI/CD page groups sessions matching
+`^jenkins-.+-\d+$` or `^guard-[0-9a-f]{12}$` as **Real pipeline runs**. Their steps are the recorded requests in
+order, with no catalog. A run whose recorded steps were all allowed is labelled **Authorized**, not Succeeded:
+AgentShield sees decisions, not command results.
+
+### MCP proxy (M1)
+
+`agentshield-mcp-proxy` (`mcp-proxy/`) applies the same contract to an AI agent's MCP tool calls. It is a stdio MCP
+server that launches one downstream MCP server (the official filesystem server in the shipped config). For each
+`tools/call` it:
+
+1. canonicalizes the resource paths and rejects anything outside the allowed root;
+2. evaluates with the exact arguments the server will receive;
+3. waits for and claims a review if needed;
+4. redeems the token;
+5. calls the server;
+6. sends the text output to `POST /api/v1/gateway/inspect`, withholding it on DENY and redacting it on REVIEW.
+
+Gateway errors fail closed. Sessions are `mcp-<12 hex>`, one per proxy process, and the console labels them "MCP
+proxy". No backend change was needed. Details, the demo script and limitations are in `docs/mcp-proxy.md`.
+

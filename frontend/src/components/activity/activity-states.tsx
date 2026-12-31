@@ -1,5 +1,6 @@
 "use client";
 
+import { rejectedTitle } from "@/lib/auth/credential-copy";
 import { RotateCw, TriangleAlert } from "lucide-react";
 import { SectionEmpty } from "@/components/dashboard/section-states";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { useAdminKey } from "@/lib/auth/admin-key";
 /** Placeholder rows shaped like the loaded table, so the layout does not jump when data arrives. */
 export function ActivityLoading() {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card" aria-busy="true" aria-label="Loading activity">
+    <div className="overflow-hidden rounded-[16px] bg-card" aria-busy="true" aria-label="Loading activity">
       <div className="hidden h-9 items-center gap-4 border-b border-border px-3 md:flex">
         {[16, 20, 16, 12, 28, 14, 16].map((width, index) => (
           <Skeleton key={index} className="h-2.5" style={{ width: `${width}%` }} />
@@ -98,7 +99,7 @@ export function ActivityError({ error, onRetry }: ActivityErrorProps) {
           <h2 className="text-sm font-medium text-danger-text">{errorTitle(rejected, notFound)}</h2>
           <p className="text-sm text-muted-foreground">
             {rejected
-              ? "The key may be wrong or revoked. Lock the console and unlock it with a valid admin key."
+              ? "Your sign-in may have ended, or the key may be wrong or revoked. Sign out and sign in again."
               : notFound
                 ? "No audit event matches this request ID. Close this panel and choose another event."
                 : describeError(error)}
@@ -109,7 +110,7 @@ export function ActivityError({ error, onRetry }: ActivityErrorProps) {
         <div className="flex gap-2">
           {rejected ? (
             <Button variant="outline" size="sm" onClick={clearAdminKey}>
-              Lock console
+              Sign out
             </Button>
           ) : (
             <Button variant="outline" size="sm" onClick={onRetry}>
@@ -124,7 +125,7 @@ export function ActivityError({ error, onRetry }: ActivityErrorProps) {
 }
 
 function errorTitle(rejected: boolean, notFound: boolean): string {
-  if (rejected) return "AgentShield rejected the admin key";
+  if (rejected) return rejectedTitle();
   if (notFound) return "Audit event not found";
   return "Could not load runtime activity";
 }

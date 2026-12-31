@@ -1,9 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { DecisionBadge } from "@/components/security/decision-badge";
+import { ShieldAlert } from "lucide-react";
 import { RiskScore } from "@/components/security/risk-score";
+import { RiskTierBadge } from "@/components/security/risk-tier-badge";
+import { APPROVAL_CLAIMED_LABEL, effectiveScore, isApprovalClaim } from "@/lib/activity/source";
+import { RISK_ENGINE_FAILED_SAFE } from "@/lib/activity/decision-path";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { resolveAgent } from "@/lib/agents/resolve";
+import { buildAgentsHref } from "@/lib/agents/model";
+import { useAgentRegistry } from "@/lib/queries/agents";
 import { useAuditEvent } from "@/lib/queries/audit";
 import {
   ACTION_LABELS,
@@ -21,6 +29,8 @@ import {
 } from "@/lib/trajectory/model";
 import type { AuditLogResponse } from "@/types/api";
 import { GateMark } from "@/components/checkpoint/gate-mark";
+import { ContentFindings } from "@/components/inspection/content-findings";
+import { inspectedSubject } from "@/lib/inspection/findings";
 import { gateFor } from "@/lib/checkpoint/gates";
 import { ActivityError } from "./activity-states";
 import { CopyButton } from "./copy-button";
@@ -80,12 +90,34 @@ function DetailBody({ event }: { event: AuditLogResponse }) {
         </span>
       </div>
 
-      <DetailSection title="Decision path">
-        <DecisionPath event={event} />
-        <p className="text-xs text-muted-foreground">
-          Built from the recorded authorization result, decision and escalation source. Where the record cannot say what a
-          gate did, the step says so.
-        </p>
+      {isApprovalClaim(event) ? (
+        <DetailSection title={APPROVAL_CLAIMED_LABEL}>
+          <p className="text-sm leading-relaxed">{event.reason}</p>
+          <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-3 text-sm">
+            <Field label="Held request">
+              <span className="flex items-start gap-2">
+                <span className="min-w-0 font-mono text-xs break-all">{event.claimedRequestId}</span>
+                <CopyButton value={event.claimedRequestId ?? ""} label="Copy held request ID" />
+              </span>
+            </Field>
+          </dl>
+          <p className="text-xs text-muted-foreground">
+            The agent claimed the approved review once. This row records that the approval was used; the held
+            request&apos;s own row shows its decision path.
+          </p>
+        </DetailSection>
+      ) : (
+        <DetailSection title="Decision path">
+          <DecisionPath event={event} />
+          <p className="text-xs text-muted-foreground">
+            Built from the recorded authorization result, decision and escalation source. Where the record cannot say what
+            a gate did, the step says so.
+          </p>
+        </DetailSection>
+      )}
+
+      <DetailSection title="Content findings">
+        <ContentFindings findings={event.inspectionFindings} subject={inspectedSubject(event.resource)} />
       </DetailSection>
 
       <DetailSection title="Request">
@@ -100,7 +132,7 @@ function DetailBody({ event }: { event: AuditLogResponse }) {
             <span className="font-mono text-xs break-all">{event.sessionId}</span>
           </Field>
           <Field label="Agent">
-            <span className="font-mono text-xs break-all">{event.agentId}</span>
+            <AgentValue agentIdOrName={event.agentId} />
           </Field>
           <Field label="Tool">
             <span className="font-mono text-xs break-all">{event.tool}</span>
@@ -121,9 +153,19 @@ function DetailBody({ event }: { event: AuditLogResponse }) {
               <span className="text-xs leading-relaxed text-muted-foreground">{event.authorizationReason}</span>
             </span>
           </Field>
-          <Field label="Policy risk">
-            <RiskScore score={event.riskScore} />
+          <Field label="Effective score">
+            <RiskScore score={effectiveScore(event)} />
           </Field>
+          {event.riskEngineAvailable != null ? (
+            <>
+              <Field label="Policy score">
+                <span className="font-mono text-sm tabular-nums">{event.riskScore}/100</span>
+              </Field>
+              <Field label="Risk Engine">
+                <RiskEngineValue event={event} />
+              </Field>
+            </>
+          ) : null}
           <Field label="Outcome">
             <span className="flex flex-col gap-0.5">
               <span>{OUTCOME_LABELS[event.actionOutcome]}</span>
@@ -140,8 +182,9 @@ function DetailBody({ event }: { event: AuditLogResponse }) {
           </Field>
         </dl>
         <p className="text-xs text-muted-foreground">
-          The policy risk score is the one recorded on the audit row. Audit rows do not store a risk tier or the Risk
-          Engine&apos;s own score.
+          The effective score is the highest of the policy, Risk Engine and trajectory scores: the one that drove the
+          decision, and the one a review shows. Rows logged before the Risk Engine result was recorded show the policy
+          score only.
         </p>
       </DetailSection>
 
@@ -193,6 +236,27 @@ function TrajectoryDetail({ event }: { event: AuditLogResponse }) {
   );
 }
 
+/** The Risk Engine's own result, or the fail-safe wording when it did not answer. Icon and words, never colour alone. */
+function RiskEngineValue({ event }: { event: AuditLogResponse }) {
+  if (event.riskEngineAvailable === false) {
+    return (
+      <span className="flex flex-col gap-1">
+        <span className="inline-flex items-center gap-1.5 text-sm font-medium text-risk-high-text">
+          <ShieldAlert aria-hidden="true" className="size-3.5 shrink-0" />
+          {RISK_ENGINE_FAILED_SAFE}
+        </span>
+        <span className="text-xs text-muted-foreground">The gateway used the fail-safe score of {event.riskEngineScore}.</span>
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <span className="font-mono text-sm tabular-nums">{event.riskEngineScore}/100</span>
+      {event.riskEngineTier ? <RiskTierBadge tier={event.riskEngineTier} /> : null}
+    </span>
+  );
+}
+
 function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-3 border-t pt-4">
@@ -216,4 +280,28 @@ function IdentifierValue({ value }: { value: string | null }) {
     return <span className="text-muted-foreground">Not registered</span>;
   }
   return <span className="font-mono text-xs break-all">{value}</span>;
+}
+
+/**
+ * The recorded agent value (a UUID, or the name some agents send) and, when the shared resolveAgent helper finds
+ * it in the registry, a link to that agent by its UUID. Unresolved values are shown as recorded, without a link.
+ */
+function AgentValue({ agentIdOrName }: { agentIdOrName: string }) {
+  const registry = useAgentRegistry();
+  const agent = registry.data ? resolveAgent(agentIdOrName, registry.data) : null;
+  return (
+    <span className="flex flex-col gap-0.5">
+      <span className="font-mono text-xs break-all">{agentIdOrName}</span>
+      {agent ? (
+        <Link
+          href={buildAgentsHref({ status: "ALL", agent: agent.id })}
+          className="w-fit rounded-sm text-xs text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Open {agent.name} in Agents
+        </Link>
+      ) : registry.data ? (
+        <span className="text-xs text-muted-foreground">Not in the agent registry</span>
+      ) : null}
+    </span>
+  );
 }

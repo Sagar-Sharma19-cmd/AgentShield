@@ -70,7 +70,7 @@ describe("buildCommands", () => {
 
   it("always offers the lock command, last", () => {
     const commands = buildCommands(context());
-    expect(commands.at(-1)).toMatchObject({ id: "session:lock", label: "Lock console", action: { kind: "lock" } });
+    expect(commands.at(-1)).toMatchObject({ id: "session:lock", label: "Sign out", action: { kind: "lock" } });
   });
 
   it("gives every command a unique id and a non-empty label", () => {

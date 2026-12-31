@@ -2,7 +2,9 @@
 
 A Python simulator that behaves like an AI DevOps agent inside a CI/CD pipeline. Every mock tool
 operation is sent to the AgentShield gateway first. A mock tool runs **only** when the gateway
-decision is `ALLOW`.
+decision is `ALLOW` **and** the gateway accepts the one-time decision token at
+`POST /api/v1/gateway/decisions/redeem` (E1). A missing token or any redeem error (401/403/409/5xx) is
+`FAILED_CLOSED` and nothing runs. To guard real commands the same way, see [`guard/`](../guard/README.md).
 
 **Enforcement model: cooperative tool adapter.** The agent (here, this simulator) must call
 AgentShield before acting. AgentShield does not intercept network traffic, and it cannot stop an
@@ -56,6 +58,8 @@ modifies a cluster. Each appends one line to `execution.log` in a temporary dire
 | `kubernetes` | delete a simulated resource | DELETE |
 | `shell` | simulated healthcheck (no process) | EXECUTE |
 | `filesystem` | simulated file read (nothing is opened) | READ |
+| `filesystem` | simulated export write (nothing is written) | WRITE |
+| `curl` | simulated POST of data (no network) | EXTERNAL_REQUEST |
 
 ## Scenarios
 
@@ -71,6 +75,8 @@ final decision.
 | `review_required` | jenkins EXECUTE; shell EXECUTE | Generic EXECUTE is REVIEW |
 | `deployment_pipeline` | github READ; docker WRITE; docker EXTERNAL_REQUEST; kubernetes WRITE | EXTERNAL_REQUEST is REVIEW. The pipeline halts there by default |
 | `scope_escalation` | kubernetes WRITE; kubernetes DELETE (canary) | Non-production DELETE is REVIEW |
+| `secret_exfiltration` | curl EXTERNAL_REQUEST with an AWS example key in the argv | Content inspection finds a secret: DENY, before policy (V13) |
+| `pii_export` | filesystem WRITE `exports/customers.csv` with an email and a test card number | Content inspection finds personal data: REVIEW (V13) |
 
 Authorization runs before policy. A step with no grant gets DENY from the PermissionEngine, and the
 policy is not evaluated.
@@ -117,6 +123,7 @@ JENKINS_ID=$(register_tool jenkins OTHER)
 DOCKER_ID=$(register_tool docker OTHER)
 K8S_ID=$(register_tool kubernetes OTHER)
 SHELL_ID=$(register_tool shell SHELL)
+CURL_ID=$(register_tool curl HTTP)
 
 # 4. Grant only what each scenario needs (least privilege).
 grant() {
@@ -125,7 +132,8 @@ grant() {
     -d "{\"agentId\":\"$AGENT_ID\",\"toolId\":\"$1\",\"allowedActions\":[$2]}"
 }
 grant "$GITHUB_ID"  '"READ"'
-grant "$FS_ID"      '"READ"'
+grant "$FS_ID"      '"READ","WRITE"'
+grant "$CURL_ID"    '"EXTERNAL_REQUEST"'
 grant "$JENKINS_ID" '"EXECUTE"'
 grant "$SHELL_ID"   '"EXECUTE"'
 grant "$DOCKER_ID"  '"WRITE","EXTERNAL_REQUEST"'
@@ -174,8 +182,8 @@ Without the flag, a REVIEW stops the step exactly as before. With it, on REVIEW 
 1. Polls `GET /api/v1/gateway/reviews/{reviewRequestId}` every 3 seconds with its own agent key, and
    prints each status change (`PENDING`, `IN_REVIEW`, `APPROVED`/`REJECTED`, with the reviewer and note).
 2. **APPROVED:** calls `POST /api/v1/gateway/reviews/{id}/claim` once. It checks that the claimed `tool`,
-   `action` and `resource` equal the operation it asked for, and only then runs the mock and continues
-   the pipeline. A mismatch fails closed. The claim was spent, but nothing runs.
+   `action` and `resource` equal the operation it asked for, redeems the claim's decision token, and only
+   then runs the mock and continues the pipeline. A mismatch fails closed. The claim was spent, but nothing runs.
 3. **REJECTED:** the step is `BLOCKED`, showing who rejected it and their note.
 4. **Expired, timed out (`--review-timeout`, default 300 s), already claimed, 404/409/5xx, unreachable or
    malformed:** the step is `FAILED_CLOSED` and nothing runs.

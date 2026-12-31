@@ -1,3 +1,4 @@
+import { rejectedNextStep, rejectedTitle } from "@/lib/auth/credential-copy";
 import { z } from "zod";
 import { ApiError } from "@/lib/api/client";
 import type { AgentResponse, AgentStatus } from "@/types/api";
@@ -136,8 +137,8 @@ export function describeAgentRegistryError(error: unknown): AgentRegistryErrorCo
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403) {
       return {
-        title: "AgentShield rejected the admin key",
-        body: "The key may be wrong or no longer valid. Lock the console and unlock it again.",
+        title: rejectedTitle(),
+        body: rejectedNextStep("The key may be wrong or no longer valid. Lock the console and unlock it again."),
         action: "unlock",
       };
     }

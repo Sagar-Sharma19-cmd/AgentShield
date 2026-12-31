@@ -1,0 +1,129 @@
+# AgentShield default policy (policy version 1).
+#
+# This is the Java PolicyEngine rule set as it was before policies became data (P1), written as YAML.
+# Rules are checked in order and the first match wins. A request that matches no rule gets the default.
+# Resource patterns are matched against the lower-cased resource (Locale.ROOT); patterns are lower-cased too.
+# Format, invariants and API: docs/policies.md.
+#
+# This file is also the fail-safe fallback: it is used when the database has no valid ACTIVE policy.
+description: Default AgentShield policy (the original Java PolicyEngine rules).
+
+rules:
+  - id: deny-secret-resources
+    description: Credentials and secrets (.env files, keys, certificates, secret/credential/password paths).
+    match:
+      resource:
+        endsWith: [".env", ".pem", ".key"]
+        contains: [".env.", "secret", "secrets", "credential", "credentials", "password", "private-key"]
+    decision: DENY
+    riskScore: 90
+    resourceSensitivity: CRITICAL
+    reason: Access to credential or secret resource is denied by policy.
+
+  - id: deny-production-delete
+    description: DELETE on a production resource.
+    match:
+      actions: [DELETE]
+      resource:
+        contains: ["prod", "production"]
+    decision: DENY
+    riskScore: 95
+    resourceSensitivity: CRITICAL
+    reason: Destructive DELETE action on production resource is denied by policy.
+
+  - id: review-delete
+    description: DELETE on any other resource.
+    match:
+      actions: [DELETE]
+    decision: REVIEW
+    riskScore: 60
+    resourceSensitivity: SENSITIVE
+    reason: DELETE action on non-production resource requires human review.
+
+  - id: review-admin-execute
+    description: EXECUTE on an administrative or protected resource.
+    match:
+      actions: [EXECUTE]
+      resource:
+        contains: ["admin", "protected"]
+    decision: REVIEW
+    riskScore: 75
+    resourceSensitivity: SENSITIVE
+    reason: EXECUTE action on administrative or protected resource requires human review.
+
+  - id: review-execute
+    description: EXECUTE on any other resource.
+    match:
+      actions: [EXECUTE]
+    decision: REVIEW
+    riskScore: 60
+    resourceSensitivity: SENSITIVE
+    reason: Execution action requires human review before proceeding.
+
+  - id: review-sensitive-external-request
+    description: Outbound request that involves a production, admin or protected resource.
+    match:
+      actions: [EXTERNAL_REQUEST]
+      resource:
+        contains: ["prod", "production", "admin", "protected"]
+    decision: REVIEW
+    riskScore: 75
+    resourceSensitivity: SENSITIVE
+    reason: Outbound external request involving sensitive resource requires human review.
+
+  - id: review-external-request
+    description: Any other outbound request.
+    match:
+      actions: [EXTERNAL_REQUEST]
+    decision: REVIEW
+    riskScore: 60
+    resourceSensitivity: SENSITIVE
+    reason: Outbound external API call requires human review.
+
+  - id: allow-public-read
+    description: READ of a public resource (public*, README, docs).
+    match:
+      actions: [READ]
+      resource:
+        startsWith: ["public"]
+        contains: ["readme", "docs"]
+    decision: ALLOW
+    riskScore: 10
+    resourceSensitivity: PUBLIC
+    reason: Action is within permitted policy bounds.
+
+  - id: allow-read
+    description: READ of any other resource.
+    match:
+      actions: [READ]
+    decision: ALLOW
+    riskScore: 10
+    resourceSensitivity: INTERNAL
+    reason: Action is within permitted policy bounds.
+
+  - id: allow-public-write
+    description: WRITE to a public resource (public*, README, docs).
+    match:
+      actions: [WRITE]
+      resource:
+        startsWith: ["public"]
+        contains: ["readme", "docs"]
+    decision: ALLOW
+    riskScore: 20
+    resourceSensitivity: PUBLIC
+    reason: Action is within permitted policy bounds.
+
+  - id: allow-write
+    description: WRITE to any other resource.
+    match:
+      actions: [WRITE]
+    decision: ALLOW
+    riskScore: 20
+    resourceSensitivity: INTERNAL
+    reason: Action is within permitted policy bounds.
+
+default:
+  decision: DENY
+  riskScore: 85
+  resourceSensitivity: SENSITIVE
+  reason: Action not explicitly permitted by security policy.

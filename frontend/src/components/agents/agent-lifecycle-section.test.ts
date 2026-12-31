@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AgentLifecycleSection } from "@/components/agents/agent-lifecycle-section";
 import { AdminKeyProvider } from "@/lib/auth/admin-key";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import type { AgentResponse, AgentStatus } from "@/types/api";
 
 // Server render only: the environment is node (no DOM), so interactions are verified in the browser.
@@ -28,7 +29,12 @@ function renderSection(status: AgentStatus): string {
     createElement(
       QueryClientProvider,
       { client: new QueryClient() },
-      createElement(AdminKeyProvider, null, createElement(AgentLifecycleSection, { agent: agentWith(status) })),
+      // The app root provides TooltipProvider; role-gated buttons (Phase L1) render a tooltip.
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(AdminKeyProvider, null, createElement(AgentLifecycleSection, { agent: agentWith(status) })),
+      ),
     ),
   );
 }

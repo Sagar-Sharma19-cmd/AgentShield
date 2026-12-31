@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Bell, ChevronRight, Lock, Menu, PanelLeftClose, PanelLeftOpen, Search, Server } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Bell, ChevronRight, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, Server } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -12,16 +12,19 @@ import { SecurityAlertsMonitor } from "@/components/alerts/security-alerts-monit
 import { SecurityAlertsProvider, useSecurityAlerts } from "@/components/alerts/security-alerts-context";
 import { PageTransition } from "@/components/motion/page-transition";
 import { ThemeSwitcher } from "@/components/shell/theme-switcher";
-import { AdminUnlockPanel } from "@/components/shell/admin-unlock-panel";
 import { CommandPalette, Kbd } from "@/components/shell/command-palette";
 import { LogoTile } from "@/components/shell/logo-mark";
 import { SidebarNav } from "@/components/shell/sidebar-nav";
 import { useAdminKey } from "@/lib/auth/admin-key";
+import { loginHref } from "@/lib/auth/redirect";
+import { ROLE_LABELS } from "@/lib/auth/roles";
 import { useSidebarCollapsed } from "@/lib/hooks/use-sidebar-collapsed";
+import { useNow } from "@/components/reviews/use-review-clock";
 import { useReviewsByStatus } from "@/lib/queries/reviews";
+import { needsActionCount } from "@/lib/reviews/tabs";
 import { isApplePlatform, paletteAriaShortcut, paletteShortcutLabel } from "@/lib/shell/commands";
 import { environmentLabel } from "@/lib/shell/environment";
-import { badgeCountLabel, breadcrumbsFor } from "@/lib/shell/navigation";
+import { badgeCountLabel, breadcrumbsFor, navItemsForRole, type NavItem } from "@/lib/shell/navigation";
 import { cn } from "@/lib/utils";
 import { TOUCH_TARGET } from "@/components/shell/touch-target";
 import { ALERT_FEED_HREF, focusAlertFeed } from "@/components/alerts/alert-feed-anchor";
@@ -34,22 +37,27 @@ const SIDEBAR_ID = "console-sidebar";
 /**
  * Operator console frame: a collapsible sidebar on laptop and desktop, a sheet menu on smaller
  * screens, a header with breadcrumbs, search (command palette), alerts and theme. Every route in
- * the (console) group uses it. Nothing here renders until the admin key has been read, and nothing
- * past the unlock panel renders without one.
+ * the (console) group uses it. Nothing here renders until the credential is known, and without one
+ * the console goes to /login (carrying the current page, so signing in returns to it).
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { isReady, isUnlocked } = useAdminKey();
+  const { isReady, isUnlocked, signedOutReason } = useAdminKey();
+  const router = useRouter();
+  const signedOut = isReady && !isUnlocked;
 
-  if (!isReady) {
+  useEffect(() => {
+    if (!signedOut) return;
+    // After an explicit Sign out, start fresh; otherwise (expired session, direct visit) come back here.
+    const here = signedOutReason === "signed-out" ? null : window.location.pathname + window.location.search;
+    router.replace(loginHref(here, signedOutReason === "expired" ? "expired" : null));
+  }, [signedOut, signedOutReason, router]);
+
+  if (!isReady || signedOut) {
     return (
       <div className="flex flex-1 items-center justify-center" aria-busy="true" aria-label="Loading console">
         <Skeleton className="h-40 w-full max-w-md" />
       </div>
     );
-  }
-
-  if (!isUnlocked) {
-    return <AdminUnlockPanel />;
   }
 
   return <UnlockedShell>{children}</UnlockedShell>;
@@ -63,9 +71,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 function UnlockedShell({ children }: { children: React.ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const openPalette = useCallback(() => setPaletteOpen(true), []);
-  // The existing PENDING review query (same key, endpoint and refresh interval as the Reviews page).
+  // The existing PENDING and IN_REVIEW list queries (same keys, endpoint and refresh interval as the Reviews
+  // page). The badge counts reviews that need action, exactly like the Needs action tab: open and not expired.
+  // Recomputed on every refetch, and on the 30 s clock tick so a review drops out when it expires.
+  const now = useNow();
   const pending = useReviewsByStatus("PENDING");
-  const pendingReviews = pending.isError ? undefined : pending.data?.length;
+  const inReview = useReviewsByStatus("IN_REVIEW");
+  const pendingReviews =
+    pending.isError || inReview.isError ? undefined : needsActionCount({ PENDING: pending.data, IN_REVIEW: inReview.data }, now);
+  const { role } = useAdminKey();
+  const navItems = navItemsForRole(role);
 
   return (
     <SecurityAlertsProvider>
@@ -76,9 +91,9 @@ function UnlockedShell({ children }: { children: React.ReactNode }) {
         Skip to main content
       </a>
       <div className="flex min-h-dvh flex-1 flex-col md:flex-row">
-        <DesktopSidebar pendingReviews={pendingReviews} />
+        <DesktopSidebar pendingReviews={pendingReviews} navItems={navItems} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <ConsoleHeader onOpenPalette={openPalette} pendingReviews={pendingReviews} />
+          <ConsoleHeader onOpenPalette={openPalette} pendingReviews={pendingReviews} navItems={navItems} />
           <main id="main" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
             <SecurityAlertsMonitor />
             <RouteTransition>{children}</RouteTransition>
@@ -112,14 +127,13 @@ function BrandMark({ compact = false }: { compact?: boolean }) {
     >
       <LogoTile />
       <span className={cn("min-w-0 leading-tight", compact && "sr-only")}>
-        <span className="block font-heading text-sm font-semibold tracking-tight">AgentShield</span>
-        <span className="block truncate text-xs text-muted-foreground">Runtime security gateway</span>
+        <span className="block font-heading text-[0.9375rem] font-semibold tracking-[-0.01em]">AgentShield</span>
       </span>
     </Link>
   );
 }
 
-function DesktopSidebar({ pendingReviews }: { pendingReviews: number | undefined }) {
+function DesktopSidebar({ pendingReviews, navItems }: { pendingReviews: number | undefined; navItems: readonly NavItem[] }) {
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
@@ -130,15 +144,15 @@ function DesktopSidebar({ pendingReviews }: { pendingReviews: number | undefined
       id={SIDEBAR_ID}
       aria-label="Sidebar"
       className={cn(
-        "hidden md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col md:border-r md:border-sidebar-border md:bg-sidebar md:text-sidebar-foreground",
+        "hidden md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col md:bg-sidebar md:text-sidebar-foreground",
         collapsed ? "md:w-14" : "md:w-60",
       )}
     >
-      <div className={cn("flex h-14 shrink-0 items-center border-b border-sidebar-border", collapsed ? "justify-center px-2" : "px-4")}>
+      <div className={cn("flex h-14 shrink-0 items-center", collapsed ? "justify-center px-2" : "px-5")}>
         <BrandMark compact={collapsed} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-4">
-        <SidebarNav collapsed={collapsed} layoutGroupId="desktop-nav" pendingReviews={pendingReviews} />
+        <SidebarNav collapsed={collapsed} layoutGroupId="desktop-nav" pendingReviews={pendingReviews} items={navItems} />
       </div>
       <div className={cn("flex shrink-0 px-2 pb-2", collapsed ? "justify-center" : "justify-end")}>
         <IconButtonWithTooltip
@@ -156,13 +170,21 @@ function DesktopSidebar({ pendingReviews }: { pendingReviews: number | undefined
   );
 }
 
-function ConsoleHeader({ onOpenPalette, pendingReviews }: { onOpenPalette: () => void; pendingReviews: number | undefined }) {
+function ConsoleHeader({
+  onOpenPalette,
+  pendingReviews,
+  navItems,
+}: {
+  onOpenPalette: () => void;
+  pendingReviews: number | undefined;
+  navItems: readonly NavItem[];
+}) {
   const pathname = usePathname();
   const crumbs = breadcrumbsFor(pathname);
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 max-md:gap-3 md:px-6">
-      <MobileMenu pendingReviews={pendingReviews} />
+    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 bg-background/80 px-4 backdrop-blur-xl [border-bottom:1px_solid_var(--border)] max-md:gap-3 md:px-8">
+      <MobileMenu pendingReviews={pendingReviews} navItems={navItems} />
       <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
         <ol className="flex min-w-0 items-center gap-1.5 text-sm">
           {crumbs.map((crumb, index) => {
@@ -269,7 +291,7 @@ function AlertIndicator() {
   );
 }
 
-function MobileMenu({ pendingReviews }: { pendingReviews: number | undefined }) {
+function MobileMenu({ pendingReviews, navItems }: { pendingReviews: number | undefined; navItems: readonly NavItem[] }) {
   const [open, setOpen] = useState(false);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -279,13 +301,13 @@ function MobileMenu({ pendingReviews }: { pendingReviews: number | undefined }) 
         </Button>
       </SheetTrigger>
       <SheetContent side="left" className="flex w-72 flex-col gap-0 bg-sidebar p-0 text-sidebar-foreground sm:max-w-xs">
-        <SheetHeader className="h-14 shrink-0 justify-center border-b border-sidebar-border px-4">
+        <SheetHeader className="h-14 shrink-0 justify-center px-5">
           <SheetTitle className="sr-only">Console navigation</SheetTitle>
           <SheetDescription className="sr-only">Move between console sections.</SheetDescription>
           <BrandMark />
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto py-4">
-          <SidebarNav layoutGroupId="mobile-nav" pendingReviews={pendingReviews} onNavigate={() => setOpen(false)} />
+          <SidebarNav layoutGroupId="mobile-nav" pendingReviews={pendingReviews} items={navItems} onNavigate={() => setOpen(false)} />
         </div>
         <SessionFooter collapsed={false} />
       </SheetContent>
@@ -293,32 +315,50 @@ function MobileMenu({ pendingReviews }: { pendingReviews: number | undefined }) 
   );
 }
 
+/**
+ * Who is signed in: name, a role badge (text, not colour) and Sign out. With the break-glass admin key
+ * it says so, so a screenshot never passes the key off as a named operator.
+ */
 function SessionFooter({ collapsed }: { collapsed: boolean }) {
-  const { clearAdminKey } = useAdminKey();
+  const { clearAdminKey, operator, mode, role } = useAdminKey();
+  const name = mode === "key" ? "Admin key" : (operator?.displayName ?? "Signed in");
+  const roleLabel = mode === "key" ? "Break-glass" : role ? ROLE_LABELS[role] : "";
+  const signOutLabel = mode === "key" ? "Lock console" : "Sign out";
 
   return (
     <div
       className={cn(
-        "flex shrink-0 border-t border-sidebar-border",
+        "flex shrink-0",
         collapsed ? "flex-col items-center gap-2 px-2 py-3" : "items-center justify-between gap-2 px-4 py-3",
       )}
     >
-      <div className={cn("flex min-w-0 items-center gap-2 text-xs text-muted-foreground", collapsed && "flex-col")}>
-        <span className={cn("flex min-w-0 items-center gap-1.5", collapsed && "sr-only")}>
-          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-success" />
-          <span className="truncate">Admin session</span>
-        </span>
-        <span
-          title={collapsed ? `Environment: ${ENVIRONMENT_LABEL}` : undefined}
-          className="inline-flex items-center gap-1 rounded border border-sidebar-border px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted-foreground"
+      <div className={cn("flex min-w-0 flex-col gap-1.5", collapsed && "items-center")}>
+        <div
+          className={cn("flex min-w-0 items-center gap-1.5 text-sm", collapsed && "sr-only")}
+          title={operator?.email ?? undefined}
         >
-          <Server aria-hidden="true" className="size-3" />
-          <span className="sr-only">Environment: </span>
-          <span className={cn(collapsed && "sr-only")}>{ENVIRONMENT_LABEL}</span>
-        </span>
+          {mode === "key" ? <KeyRound aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" /> : null}
+          <span className="truncate font-medium">{name}</span>
+        </div>
+        <div className={cn("flex min-w-0 flex-wrap items-center gap-1.5", collapsed && "flex-col")}>
+          <span
+            className={cn("inline-flex items-center text-xs text-muted-foreground", collapsed && "sr-only")}
+          >
+            <span className="sr-only">Role: </span>
+            {roleLabel}
+          </span>
+          <span
+            title={collapsed ? `Environment: ${ENVIRONMENT_LABEL}` : undefined}
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+          >
+            <Server aria-hidden="true" className="size-3" />
+            <span className="sr-only">Environment: </span>
+            <span className={cn(collapsed && "sr-only")}>{ENVIRONMENT_LABEL}</span>
+          </span>
+        </div>
       </div>
-      <IconButtonWithTooltip label="Lock console" side={collapsed ? "right" : "top"} onClick={clearAdminKey}>
-        <Lock aria-hidden="true" />
+      <IconButtonWithTooltip label={signOutLabel} side={collapsed ? "right" : "top"} onClick={clearAdminKey}>
+        <LogOut aria-hidden="true" />
       </IconButtonWithTooltip>
     </div>
   );

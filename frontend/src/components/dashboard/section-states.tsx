@@ -82,12 +82,10 @@ export function SectionEmpty({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed bg-muted/40 px-4 py-8 text-center">
-      <div className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Inbox aria-hidden="true" className="size-4" />
-      </div>
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-10 text-center">
+      <Inbox aria-hidden="true" className="size-6 text-muted-foreground" />
       <Title className="text-sm font-medium">{title}</Title>
-      <p className="max-w-sm text-xs text-muted-foreground">{body}</p>
+      <p className="max-w-sm text-sm text-muted-foreground">{body}</p>
       {children ? <div className="max-w-sm text-xs text-muted-foreground">{children}</div> : null}
       {action ? <div className="mt-1">{action}</div> : null}
     </div>
@@ -103,16 +101,16 @@ export function SectionError({ error, onRetry, subject }: { error: Error; onRetr
   const rejected = error instanceof ApiError && (error.status === 401 || error.status === 403);
 
   return (
-    <div role="status" className="flex flex-1 flex-col gap-3 rounded-lg border border-danger/30 bg-danger/5 p-4">
-      <div className="flex items-start gap-2.5">
-        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-danger-text" />
-        <div className="flex flex-col gap-1">
-          <p className="text-sm font-medium text-danger-text">
-            {rejected ? "AgentShield rejected the admin key" : `Could not load ${subject}`}
+    <div role="status" className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-10 text-center">
+      <div className="flex flex-col items-center gap-2">
+        <TriangleAlert aria-hidden="true" className="size-6 text-danger-text" />
+        <div className="flex max-w-sm flex-col gap-1">
+          <p className="text-sm font-medium">
+            {rejected ? "AgentShield rejected the credential" : `Could not load ${subject}`}
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {rejected
-              ? "The key may be wrong or revoked. Lock the console and unlock it with a valid admin key."
+              ? "Your sign-in may have ended, or the key may be wrong or revoked. Sign out and sign in again."
               : error instanceof ApiError
                 ? error.message
                 : "The AgentShield backend did not respond. Check that it is running."}
@@ -122,7 +120,7 @@ export function SectionError({ error, onRetry, subject }: { error: Error; onRetr
       <div>
         {rejected ? (
           <Button variant="outline" size="sm" onClick={clearAdminKey}>
-            Lock console
+            Sign out
           </Button>
         ) : (
           <Button variant="outline" size="sm" onClick={onRetry}>

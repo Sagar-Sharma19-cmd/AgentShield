@@ -1,7 +1,18 @@
 package com.agentshield.config;
 
 import com.agentshield.dto.ErrorResponse;
+import com.agentshield.dto.PolicyErrorResponse;
+import com.agentshield.policy.PolicyInvariantViolationException;
+import com.agentshield.policy.PolicyValidationException;
+import com.agentshield.exception.AgentNotActiveException;
+import com.agentshield.exception.BadRequestException;
 import com.agentshield.exception.ConflictException;
+import com.agentshield.exception.FieldValidationException;
+import com.agentshield.exception.TooManyRequestsException;
+import com.agentshield.exception.UnauthorizedException;
+import com.agentshield.exception.DecisionTokenForbiddenException;
+import com.agentshield.exception.InvalidDecisionTokenException;
+import com.agentshield.exception.InvalidArgumentsException;
 import com.agentshield.exception.InvalidReviewStateException;
 import com.agentshield.exception.ResourceNotFoundException;
 import jakarta.validation.ConstraintViolation;
@@ -18,6 +29,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -83,9 +95,50 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }
 
+    /** One invalid field, in the same shape as bean validation (Phase L1: the admin-key reviewer check). */
+    @ExceptionHandler(FieldValidationException.class)
+    public ResponseEntity<ErrorResponse> handleFieldValidation(FieldValidationException ex) {
+        ErrorResponse response = ErrorResponse.builder()
+                .timestamp(Instant.now())
+                .status(HttpStatus.BAD_REQUEST.value())
+                .error("Bad Request")
+                .message("Request validation failed")
+                .fieldErrors(Map.of(ex.getField(), ex.getMessage()))
+                .build();
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
+    @ExceptionHandler(BadRequestException.class)
+    public ResponseEntity<ErrorResponse> handleBadRequest(BadRequestException ex) {
+        return error(HttpStatus.BAD_REQUEST, "Bad Request", ex.getMessage());
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<ErrorResponse> handleUnauthorized(UnauthorizedException ex) {
+        return error(HttpStatus.UNAUTHORIZED, "Unauthorized", ex.getMessage());
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ErrorResponse> handleTooManyRequests(TooManyRequestsException ex) {
+        ResponseEntity<ErrorResponse> base = error(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
+                .body(base.getBody());
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex) {
         return error(HttpStatus.NOT_FOUND, "Not Found", ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidDecisionTokenException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidDecisionToken(InvalidDecisionTokenException ex) {
+        return error(HttpStatus.UNAUTHORIZED, "Unauthorized", ex.getMessage());
+    }
+
+    @ExceptionHandler(DecisionTokenForbiddenException.class)
+    public ResponseEntity<ErrorResponse> handleDecisionTokenForbidden(DecisionTokenForbiddenException ex) {
+        return error(HttpStatus.FORBIDDEN, "Forbidden", ex.getMessage());
     }
 
     @ExceptionHandler(ConflictException.class)
@@ -96,6 +149,31 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidReviewStateException.class)
     public ResponseEntity<ErrorResponse> handleInvalidReviewState(InvalidReviewStateException ex) {
         return error(HttpStatus.BAD_REQUEST, "Bad Request", ex.getMessage());
+    }
+
+    /** Arguments too large, too deep or of the wrong type. The message names the limit, never the content. */
+    @ExceptionHandler(InvalidArgumentsException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidArguments(InvalidArgumentsException ex) {
+        return error(HttpStatus.BAD_REQUEST, "Bad Request", ex.getMessage());
+    }
+
+    /** A policy document that does not validate: every error with its line number (P1). */
+    @ExceptionHandler(PolicyValidationException.class)
+    public ResponseEntity<PolicyErrorResponse> handlePolicyValidation(PolicyValidationException ex) {
+        return ResponseEntity.unprocessableEntity().body(new PolicyErrorResponse(Instant.now(),
+                HttpStatus.UNPROCESSABLE_ENTITY.value(), "Unprocessable Entity", ex.getMessage(), ex.errors(), List.of()));
+    }
+
+    /** Activation or rollback refused: the invariant results, with each failing case (P1). */
+    @ExceptionHandler(PolicyInvariantViolationException.class)
+    public ResponseEntity<PolicyErrorResponse> handlePolicyInvariants(PolicyInvariantViolationException ex) {
+        return ResponseEntity.unprocessableEntity().body(new PolicyErrorResponse(Instant.now(),
+                HttpStatus.UNPROCESSABLE_ENTITY.value(), "Unprocessable Entity", ex.getMessage(), List.of(), ex.results()));
+    }
+
+    @ExceptionHandler(AgentNotActiveException.class)
+    public ResponseEntity<ErrorResponse> handleAgentNotActive(AgentNotActiveException ex) {
+        return error(HttpStatus.FORBIDDEN, "Forbidden", ex.getMessage());
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
