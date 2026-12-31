@@ -26,12 +26,12 @@ export function CheckpointPanel({
   return (
     <section
       aria-labelledby={headingId}
-      className={cn("console-card flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground md:p-5", className)}
+      className={cn("console-card flex min-w-0 flex-col gap-5 bg-card p-5 text-card-foreground md:p-6", className)}
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <MicroLabel>{eyebrow}</MicroLabel>
-          <h2 id={headingId} className="font-heading text-base font-medium tracking-tight">
+          {eyebrow !== title ? <span className="sr-only">{eyebrow}: </span> : null}
+          <h2 id={headingId} className="text-[1.0625rem] font-semibold tracking-[-0.01em]">
             {title}
           </h2>
           {description ? <p className="max-w-2xl text-sm text-muted-foreground">{description}</p> : null}

@@ -80,7 +80,7 @@ export function AdminLogWorkspace() {
           </p>
         ) : (
           <>
-            <div className="overflow-x-auto rounded-lg border border-border bg-card">
+            <div className="overflow-x-auto rounded-[16px] bg-card">
               <Table>
                 <TableHeader>
                   <TableRow>

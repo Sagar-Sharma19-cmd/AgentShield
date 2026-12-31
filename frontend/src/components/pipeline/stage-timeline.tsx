@@ -117,8 +117,13 @@ export function StageTimeline({
               {/* Stage card under the node. */}
               <div
                 className={cn(
-                  "mt-3 mr-6 flex flex-1 flex-col gap-2 rounded-lg border p-3 transition-colors duration-200 motion-reduce:transition-none",
-                  isLatest ? "border-primary/50 bg-muted/60 shadow-sm" : "border-border bg-card",
+                  "mt-4 mr-6 flex flex-1 flex-col gap-2 rounded-[16px] p-4 transition-colors duration-200 motion-reduce:transition-none",
+                  // The held step is the one a human must act on: the strongest emphasis on the page.
+                  status.state === "held"
+                    ? "bg-warning/15 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.25)] ring-2 ring-warning"
+                    : isLatest
+                      ? "bg-card ring-1 ring-primary/40"
+                      : "bg-card",
                   status.state === "pending" && "opacity-75",
                 )}
               >
@@ -127,7 +132,7 @@ export function StageTimeline({
                     Step {String(step.index).padStart(2, "0")}
                   </span>
                   {isLatest ? (
-                    <span className="rounded border border-primary/40 px-1.5 py-px text-[0.625rem] font-medium tracking-wide text-primary uppercase">
+                    <span className="rounded-full bg-primary/10 px-2 py-px text-[0.6875rem] font-medium text-primary">
                       Latest
                     </span>
                   ) : null}

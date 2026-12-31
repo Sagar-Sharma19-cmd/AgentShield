@@ -81,7 +81,7 @@ export function ActivityFilters({ applied, onApply, agentInputRef }: ActivityFil
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3" aria-label="Filter activity">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-2 rounded-[16px] bg-card p-3" aria-label="Filter activity">
       <div className="grid grid-cols-1 items-end gap-x-3 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(10rem,1.3fr)_repeat(2,minmax(8rem,1fr))_repeat(2,minmax(11rem,1fr))_auto]">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-agent`} className="flex items-center justify-between gap-2 text-xs">

@@ -34,7 +34,7 @@ export function SidebarNav({ collapsed = false, onNavigate, layoutGroupId, pendi
 
   return (
     <LayoutGroup id={layoutGroupId}>
-      <nav aria-label="Console" className={cn("flex flex-col gap-4", collapsed ? "px-2" : "px-3")}>
+      <nav aria-label="Console" className={cn("flex flex-col gap-6", collapsed ? "px-2" : "px-3")}>
         {navSections(items).map((section, index) => {
           const headingId = `${baseId}-${section.id}`;
           return (
@@ -43,7 +43,7 @@ export function SidebarNav({ collapsed = false, onNavigate, layoutGroupId, pendi
               <p
                 id={headingId}
                 className={cn(
-                  "px-2.5 pb-1 text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase",
+                  "px-3 pb-1 text-xs font-medium text-muted-foreground",
                   collapsed && "sr-only",
                 )}
               >
@@ -88,25 +88,23 @@ function NavLink({ item, active, collapsed, count, onNavigate }: NavLinkProps) {
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-9 items-center gap-2.5 rounded-md text-sm outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/60 motion-reduce:transition-none",
-        collapsed ? "justify-center px-0" : "px-2.5",
+        "relative flex h-9 items-center gap-2.5 rounded-[10px] text-sm outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/60 motion-reduce:transition-none",
+        collapsed ? "justify-center px-0" : "px-3",
         active
-          ? "font-medium text-sidebar-accent-foreground"
-          : "text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+          ? "font-medium text-primary dark:text-sidebar-accent-foreground"
+          : "text-sidebar-foreground/80 hover:bg-black/[0.04] hover:text-sidebar-foreground dark:hover:bg-white/[0.06]",
       )}
     >
       {active ? (
-        // The pill moves between items with a shared layoutId (spring, transform-only). MotionConfig's
-        // reducedMotion="user" turns that into an instant jump. The violet-to-fuchsia bar marks the active item
-        // by shape as well as colour.
+        // The white pill (light) or #2C2C2E pill (dark) moves between items with a shared layoutId (spring,
+        // transform-only). MotionConfig's reducedMotion="user" turns that into an instant jump. The pill shape and
+        // aria-current mark the active item, not colour alone.
         <motion.span
           layoutId="nav-active-indicator"
           aria-hidden="true"
           transition={springs.snappy}
-          className="absolute inset-0 rounded-md bg-sidebar-accent ring-1 ring-sidebar-border shadow-[0_0_18px_-6px_rgba(123,44,255,0.55)]"
-        >
-          <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-gradient-to-b from-[#7B2CFF] to-[#F0218B] shadow-[0_0_10px_1px_rgba(176,75,255,0.6)]" />
-        </motion.span>
+          className="absolute inset-0 rounded-[10px] bg-sidebar-accent shadow-[0_1px_3px_rgba(0,0,0,0.08),0_1px_1px_rgba(0,0,0,0.04)] dark:shadow-none"
+        />
       ) : null}
       <Icon aria-hidden="true" className="relative size-4 shrink-0" />
       <span className={cn("relative min-w-0 flex-1 truncate", collapsed && "sr-only")}>{item.label}</span>
@@ -132,7 +130,7 @@ function CountBadge({ label, collapsed }: { label: string; collapsed: boolean })
   return (
     <span
       className={cn(
-        "relative rounded-full border border-warning/50 bg-warning/20 font-mono font-medium tabular-nums text-warning-text",
+        "relative rounded-full bg-warning/20 font-medium tabular-nums text-warning-text",
         collapsed
           ? "absolute -top-0.5 right-0.5 min-w-4 px-1 text-center text-[0.625rem] leading-4"
           : "ml-auto px-1.5 text-[0.6875rem] leading-5",

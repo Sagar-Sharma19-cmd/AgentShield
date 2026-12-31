@@ -153,7 +153,7 @@ export function ToolsWorkspace() {
             </Button>
           </div>
         ) : (
-          <ul aria-label="Registered tools" className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+          <ul aria-label="Registered tools" className="flex flex-col divide-y divide-border overflow-hidden rounded-[16px] bg-card">
             {visible.map((tool) => (
               <ToolRow
                 key={tool.id}

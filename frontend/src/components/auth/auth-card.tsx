@@ -15,23 +15,20 @@ export function AuthCard({
   footer?: React.ReactNode;
 }) {
   return (
-    <main id="main" className="flex flex-1 items-center justify-center p-4 py-10">
+    <main id="main" className="flex flex-1 items-center justify-center p-4 py-16">
       {/* SlideUp transforms only this wrapper, which holds no sticky or fixed content. */}
       <SlideUp className="w-full max-w-md">
-        <Card className="gap-5 py-6 shadow-sm">
-          <CardHeader className="gap-3 px-6">
-            <div className="flex items-center gap-3">
-              <LogoTile size="lg" />
-              <div className="leading-tight">
-                <p className="font-heading text-sm font-semibold tracking-tight">AgentShield</p>
-                <p className="text-xs text-muted-foreground">Runtime security gateway</p>
-              </div>
-            </div>
-            <h1 className="font-heading text-xl leading-snug font-semibold tracking-tight">{title}</h1>
-            <CardDescription>{description}</CardDescription>
+        <div className="mb-6 flex flex-col items-center gap-2 text-center">
+          <LogoTile size="lg" />
+          <p className="font-heading text-sm font-semibold tracking-[-0.01em]">AgentShield</p>
+        </div>
+        <Card className="gap-6 py-8">
+          <CardHeader className="gap-2 px-8 text-center">
+            <h1 className="font-heading text-[1.75rem] leading-tight font-bold tracking-[-0.03em]">{title}</h1>
+            <CardDescription className="text-[0.9375rem]">{description}</CardDescription>
           </CardHeader>
-          <CardContent className="px-6">{children}</CardContent>
-          {footer ? <CardFooter className="flex-col items-start gap-3 border-t px-6 py-4">{footer}</CardFooter> : null}
+          <CardContent className="px-8">{children}</CardContent>
+          {footer ? <CardFooter className="flex-col items-start gap-3 border-t border-border/70 bg-transparent px-8 py-4">{footer}</CardFooter> : null}
         </Card>
       </SlideUp>
     </main>

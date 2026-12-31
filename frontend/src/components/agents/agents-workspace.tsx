@@ -193,7 +193,7 @@ export function AgentsWorkspace({ state }: { state: AgentUrlState }) {
           // Sticky below the 56 px app header. Nothing here is transformed, so stickiness is not broken.
           <section
             aria-label={controller.detail.data ? `Agent ${controller.detail.data.name}` : "Selected agent"}
-            className="sticky top-[4.5rem] max-h-[calc(100dvh-5.5rem)] min-w-0 overflow-y-auto rounded-lg border border-border bg-card p-5"
+            className="sticky top-[4.5rem] max-h-[calc(100dvh-5.5rem)] min-w-0 overflow-y-auto rounded-[16px] bg-card p-5"
           >
             {controller.agentId ? (
               <div className="flex flex-col gap-2">

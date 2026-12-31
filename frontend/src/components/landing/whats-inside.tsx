@@ -3,39 +3,40 @@
 import { useRef } from "react";
 import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react";
 import { LAYERS, layerNumber } from "@/lib/landing/welcome";
-import { Accent, CornerLabel, SectionTitle, SHELL } from "./landing-ui";
+import { CornerLabel, Eyebrow, SectionTitle, SHELL } from "./landing-ui";
 
 /** Collapsed and fully separated spacing between layers, in px. The box is sized for the separated stack. */
-const COLLAPSED = 14;
-const EXPANDED = 92;
-const SLAB_HEIGHT = 64;
+const COLLAPSED = 10;
+const EXPANDED = 96;
+const SLAB_HEIGHT = 80;
 const STACK_HEIGHT = (LAYERS.length - 1) * EXPANDED + SLAB_HEIGHT;
 
 /**
- * "What's inside." on Bone: an exploded vertical view of the gateway. Seven isometric layers start pressed
- * together and separate as the section scrolls into view, each with a leader line to its numbered label. The
+ * "What's inside.": an exploded view of the gateway. Seven white slabs (CSS 3D transforms, soft shadows) start
+ * pressed together and separate further as the section scrolls, each with a thin leader line to its label. The
  * box always has the separated height, so nothing shifts. Reduced motion shows it separated.
  */
 export function WhatsInside() {
   const reduced = useReducedMotion() ?? false;
   const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.95", "center 0.5"] });
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.9", "end 0.6"] });
   const spread = useTransform(scrollYProgress, [0, 1], [0, 1], { clamp: true });
 
   return (
-    <section id="inside" aria-labelledby="inside-heading" className="relative scroll-mt-20 bg-[#ECE8E1] py-24 text-[#07080D] sm:py-32">
+    <section id="inside" aria-labelledby="inside-heading" className="relative scroll-mt-12 overflow-x-clip bg-white py-[120px] text-[#1D1D1F] md:py-[160px]">
       <div className={SHELL}>
         <div className="mb-14 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-2xl">
-            <SectionTitle id="inside-heading" className="text-[#07080D]">
-              What&apos;s <Accent tone="bone">inside.</Accent>
+            <Eyebrow>Architecture</Eyebrow>
+            <SectionTitle id="inside-heading" className="mt-2">
+              What&apos;s inside.
             </SectionTitle>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-[#07080D]/70">
+            <p className="mt-5 max-w-xl text-[1.1875rem] leading-[1.45] text-[#6E6E73]">
               One request, seven layers. Each is a separate, tested component in the gateway; together they are one
               synchronous call that returns ALLOW, REVIEW or DENY.
             </p>
           </div>
-          <CornerLabel tone="bone" className="sm:text-right">
+          <CornerLabel className="sm:text-right">
             Exploded view · 7 layers
           </CornerLabel>
         </div>
@@ -77,28 +78,34 @@ function Layer({
       className="absolute inset-x-0 top-0 flex items-center"
       style={{ y: reduced ? center + separated : y, zIndex: LAYERS.length - index, height: SLAB_HEIGHT }}
     >
-      <Slab highlight={index === 2} />
+      <Slab index={index} />
       <motion.div className="flex min-w-0 flex-1 items-center" style={{ opacity: reduced ? 1 : labelOpacity }}>
-        <span aria-hidden="true" className="h-px w-6 shrink-0 bg-[#07080D]/35 sm:w-16" />
-        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-[#07080D]" />
-        <p className="min-w-0 pl-3 text-[0.8125rem] leading-snug text-[#07080D]/70 sm:text-sm">
-          <span className="mr-2 font-mono text-[0.6875rem] tracking-[0.1em] text-[#07080D]/55">{layerNumber(index)}</span>
-          <span className="font-heading font-semibold text-[#07080D]">{name}:</span> {line}
+        <span aria-hidden="true" className="h-px w-5 shrink-0 bg-[#D2D2D7] sm:w-20" />
+        <span aria-hidden="true" className="size-1 shrink-0 rounded-full bg-[#86868B]" />
+        <p className="min-w-0 pl-3 text-[0.8125rem] leading-snug text-[#6E6E73] sm:text-[0.9375rem]">
+          <span className="mr-2 font-mono text-[0.6875rem] tracking-[0.1em] text-[#86868B]">{layerNumber(index)}</span>
+          <span className="font-semibold text-[#1D1D1F]">{name}.</span> <span className="max-sm:sr-only">{line}</span>
         </p>
       </motion.div>
     </motion.li>
   );
 }
 
-/** An isometric slab: an Ink top face over a darker front edge. Inspection gets the violet gate-glow edge. */
-function Slab({ highlight }: { highlight: boolean }) {
+/** A white slab drawn with CSS 3D transforms: a tilted rounded plate with a soft shadow and a thin edge. */
+function Slab({ index }: { index: number }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 200 64" className="h-14 w-32 shrink-0 sm:h-16 sm:w-[12.5rem]" fill="none">
-      <path d="M100 4 L196 28 L100 52 L4 28 Z" fill="#07080D" />
-      <path d="M4 28 L100 52 L196 28 L196 36 L100 60 L4 36 Z" fill="#1B1C24" />
-      <path d="M100 4 L196 28 L100 52 L4 28 Z" stroke={highlight ? "#7B2CFF" : "#ECE8E1"} strokeOpacity={highlight ? 1 : 0.22} strokeWidth="1.25" />
-      <path d="M60 18 L140 38" stroke="#ECE8E1" strokeOpacity=".12" />
-      <path d="M60 38 L140 18" stroke="#ECE8E1" strokeOpacity=".12" />
-    </svg>
+    <div aria-hidden="true" className="flex h-full w-32 shrink-0 items-center justify-center [perspective:900px] sm:w-[15rem]">
+      <div
+        className="relative h-[4.5rem] w-[6.5rem] rounded-[18px] bg-white sm:h-[8.5rem] sm:w-[12rem]"
+        style={{
+          transform: "rotateX(62deg) rotateZ(-38deg)",
+          boxShadow:
+            "0 1px 0 #E8E8ED, 0 2px 0 #E1E1E6, 0 3px 0 #DADADF, 0 4px 0 #D2D2D7, 0 30px 40px -18px rgba(0,0,0,0.22)",
+          outline: "1px solid rgba(0,0,0,0.05)",
+        }}
+      >
+        <span className="absolute top-1/2 left-1/2 size-2.5 -translate-1/2 rounded-full" style={{ background: index === 2 ? "#0071E3" : "#E8E8ED" }} />
+      </div>
+    </div>
   );
 }

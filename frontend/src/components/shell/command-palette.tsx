@@ -85,7 +85,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           <DialogPrimitive.Portal forceMount>
             <DialogPrimitive.Overlay forceMount asChild>
               <motion.div
-                className="fixed inset-0 z-50 bg-black/40 supports-backdrop-filter:backdrop-blur-[2px]"
+                className="fixed inset-0 z-50 bg-black/20 supports-backdrop-filter:backdrop-blur-[1px]"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -95,7 +95,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             <DialogPrimitive.Content forceMount asChild data-command-palette="">
               {/* Centred with inset + auto margins (no translate), so the scale transform does not fight positioning. */}
               <motion.div
-                className="fixed inset-x-4 top-[12vh] z-50 mx-auto flex max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-none"
+                className="fixed inset-x-4 top-[18vh] z-50 mx-auto flex max-w-[40rem] flex-col overflow-hidden rounded-[18px] bg-popover/85 text-popover-foreground shadow-[0_24px_80px_-12px_rgba(0,0,0,0.35)] ring-1 ring-black/10 outline-none backdrop-blur-2xl backdrop-saturate-150 dark:ring-white/10 [&_[data-slot=command-input-wrapper]]:h-14 [&_[data-slot=command-input]]:text-lg"
                 initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1, transition: { duration: durations.base, ease: easings.enter } }}
                 exit={{ opacity: 0, scale: 0.97, transition: { duration: durations.fast, ease: easings.exit } }}
@@ -148,12 +148,12 @@ function PaletteItem({ command, onRun }: { command: PaletteCommand; onRun: (acti
       value={command.label}
       keywords={[...command.keywords]}
       onSelect={() => onRun(command.action)}
-      className="h-9 cursor-pointer data-selected:bg-primary/12 data-selected:text-foreground data-selected:ring-1 data-selected:ring-primary/30"
+      className="h-10 cursor-pointer rounded-[10px] data-selected:bg-primary data-selected:text-primary-foreground data-selected:[&_svg]:text-primary-foreground"
     >
       {icon}
       <span className="truncate">{command.label}</span>
       {command.current ? (
-        <span className="ml-auto rounded border border-border px-1.5 text-[0.6875rem] text-muted-foreground">Current page</span>
+        <span className="ml-auto text-xs opacity-70">Current page</span>
       ) : null}
     </CommandItem>
   );
@@ -161,7 +161,7 @@ function PaletteItem({ command, onRun }: { command: PaletteCommand; onRun: (acti
 
 function PaletteFooter() {
   return (
-    <div aria-hidden="true" className="flex items-center gap-3 border-t border-border bg-muted/40 px-3 py-2 text-[0.6875rem] text-muted-foreground">
+    <div aria-hidden="true" className="flex items-center gap-3 border-t border-border/60 px-4 py-2 text-[0.6875rem] text-muted-foreground">
       <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> select</span>
       <span><Kbd>↵</Kbd> run</span>
       <span className="ml-auto"><Kbd>Esc</Kbd> close</span>

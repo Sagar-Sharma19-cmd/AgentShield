@@ -20,6 +20,7 @@ import { ACTION_LABELS } from "@/lib/labels";
 import { formatTimestamp } from "@/lib/format";
 import { durations, easings, staggerDelay } from "@/lib/motion/tokens";
 import { cn } from "@/lib/utils";
+import { DecisionBadge } from "@/components/security/decision-badge";
 import type { AuditLogResponse } from "@/types/api";
 
 /** Rows only animate within this window after a new page mounts; rows added later by a refetch appear instantly. */
@@ -67,7 +68,7 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
       aria-busy={isUpdating || undefined}
       className={cn("transition-opacity duration-150 motion-reduce:transition-none", isUpdating && "opacity-60")}
     >
-      <div className="hidden max-h-[min(70vh,52rem)] overflow-auto rounded-xl border border-border bg-card md:block">
+      <div className="hidden max-h-[min(70vh,52rem)] overflow-auto rounded-[16px] bg-card md:block">
         <table className="w-full min-w-[60rem] table-fixed border-separate border-spacing-0 text-sm">
           <caption className="sr-only">
             Runtime activity, newest first. Each row opens the decision detail. Press J or K to move between rows.
@@ -93,7 +94,7 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
                   {...entrance(index)}
                   data-state={selected ? "selected" : undefined}
                   onClick={() => onSelect(event.requestId)}
-                  className="group cursor-pointer transition-colors duration-150 hover:bg-muted/50 focus-within:bg-muted/50 data-[state=selected]:bg-muted motion-reduce:transition-none"
+                  className="group cursor-pointer transition-colors duration-150 hover:bg-background/70 focus-within:bg-background/70 data-[state=selected]:bg-background motion-reduce:transition-none"
                 >
                   <Cell className="relative">
                     {/* Selected rows get a bar as well as a fill, so selection does not depend on colour alone. */}
@@ -136,10 +137,7 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
                     <GateMark gate={gateFor(event)} className="text-xs" />
                   </Cell>
                   <Cell>
-                    <span className="inline-flex items-center gap-1.5">
-                      <DecisionIcon decision={event.decision} />
-                      {DECISION_MARKS[event.decision].label}
-                    </span>
+                    <DecisionBadge decision={event.decision} />
                   </Cell>
                   <Cell className="text-right font-mono tabular-nums">
                     {effectiveScore(event)}
@@ -152,7 +150,7 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
         </table>
       </div>
 
-      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card md:hidden" aria-label="Runtime activity">
+      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[16px] bg-card md:hidden" aria-label="Runtime activity">
         {events.map((event, index) => {
           const selected = event.requestId === selectedRequestId;
           return (
@@ -217,7 +215,7 @@ function HeadCell({ className, children }: { className?: string; children: React
     <th
       scope="col"
       className={cn(
-        "sticky top-0 z-10 h-9 border-b border-border bg-card px-3 text-left align-middle font-mono text-[0.6875rem] font-medium tracking-[0.08em] text-muted-foreground uppercase",
+        "sticky top-0 z-10 h-10 border-b border-border bg-card/95 px-4 text-left align-middle text-xs font-medium text-muted-foreground backdrop-blur",
         className,
       )}
     >
@@ -227,7 +225,7 @@ function HeadCell({ className, children }: { className?: string; children: React
 }
 
 function Cell({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <td className={cn("h-10 border-b border-border/60 px-3 align-middle group-last:border-b-0", className)}>{children}</td>;
+  return <td className={cn("h-12 border-b border-border/60 px-4 align-middle group-last:border-b-0", className)}>{children}</td>;
 }
 
 /** Which client sent the request (MCP proxy, Guard, Jenkins, Simulator), from its session id. Neutral: not a verdict. */
@@ -237,7 +235,7 @@ function SourceTag({ sessionId }: { sessionId: string }) {
   return (
     <span
       title={`Session ${sessionId}`}
-      className="shrink-0 rounded-md border border-border px-1.5 text-[0.6875rem] leading-5 whitespace-nowrap text-muted-foreground"
+      className="shrink-0 rounded-full bg-background px-2 text-[0.6875rem] leading-5 whitespace-nowrap text-muted-foreground"
     >
       {SESSION_SOURCE_LABELS[source]}
     </span>

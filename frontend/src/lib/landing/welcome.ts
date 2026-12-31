@@ -13,17 +13,6 @@ export const SOURCE_URL = "https://github.com/Sagar-Sharma19-cmd/AgentShield";
 export const GATES = ["Identity", "Permission", "Inspection", "Policy", "Risk", "Trajectory", "Decision"] as const;
 export type GateName = (typeof GATES)[number];
 
-/** One line per gate, in evaluation order. */
-export const GATE_LINES: Record<GateName, string> = {
-  Identity: "The agent's own API key must match the agent it claims to be. Suspended or revoked agents stop here.",
-  Permission: "An explicit grant for this agent, tool and action. No grant, no access.",
-  Inspection: "16 detectors scan the resource and arguments for secrets, personal data and prompt injection.",
-  Policy: "The active versioned YAML policy decides ALLOW, REVIEW or DENY. First matching rule wins.",
-  Risk: "A separate scoring service can raise the decision: HIGH to review, CRITICAL to deny.",
-  Trajectory: "The session's last 10 requests can raise an ALLOW to REVIEW when the sequence looks risky.",
-  Decision: "ALLOW returns a signed token valid for 60 s and one use. REVIEW waits for a human. All of it is audited.",
-};
-
 export const AGENTS = [
   { id: "mcp", name: "Claude via MCP", short: "MCP" },
   { id: "ci", name: "Jenkins CI", short: "CI" },
@@ -82,113 +71,15 @@ export function formatElapsed(seconds: number): string {
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
 }
 
-export interface TerminalLine {
-  kind: "command" | "guard" | "output" | "success";
-  text: string;
-  /** Milliseconds to wait before this line appears (commands are typed instead). */
-  delay: number;
-  /** Shows a waiting indicator on this line until the next line appears. */
-  waits?: boolean;
-}
-
-/** A replay of the Jenkins "Push" stage (Jenkinsfile), using the guard's own messages. Build numbers are demo. */
-export const TERMINAL_SCRIPT: readonly TerminalLine[] = [
-  {
-    kind: "command",
-    text: 'agentshield-guard run --tool docker --action EXTERNAL_REQUEST --resource "registry:$REGISTRY/agentshield-risk-engine:42" --wait-for-review -- docker push "$REGISTRY/agentshield-risk-engine:42"',
-    delay: 400,
-  },
-  {
-    kind: "guard",
-    text: "agentshield-guard: REVIEW: waiting up to 300 s for review 9c1e4f2a.",
-    delay: 700,
-    waits: true,
-  },
-  { kind: "guard", text: "agentshield-guard: review 9c1e4f2a: IN_REVIEW", delay: 2200 },
-  { kind: "guard", text: "agentshield-guard: APPROVED by priya; approval claimed.", delay: 1800 },
-  { kind: "guard", text: "agentshield-guard: decision redeemed; running docker.", delay: 600 },
-  { kind: "output", text: "The push refers to repository [localhost:5000/agentshield-risk-engine]", delay: 500 },
-  { kind: "output", text: "42: digest: sha256:4f9a…c2 size: 1786", delay: 700 },
-  { kind: "success", text: "Finished: SUCCESS", delay: 800 },
-];
-
-export interface CodeSample {
-  id: string;
-  label: string;
-  file: string;
-  language: string;
-  code: string;
-}
-
-export const CODE_SAMPLES: readonly CodeSample[] = [
-  {
-    id: "sdk",
-    label: "Python SDK",
-    file: "agent.py",
-    language: "python",
-    code: `from agentshield import AgentShieldClient, GatewayError, load_config
-
-client = AgentShieldClient(load_config())  # AGENTSHIELD_* env vars
-
-try:
-    result = client.evaluate(session_id="support-bot-42", tool="filesystem",
-                             action="READ", resource="notes/plan.md")
-    if result.decision == "ALLOW":
-        client.redeem(token=result.decision_token, tool="filesystem",
-                      action="READ", resource="notes/plan.md")
-        run_the_tool()  # only after a successful, one-time redeem
-except GatewayError:
-    pass  # any gateway error means: do not run`,
-  },
-  {
-    id: "guard",
-    label: "guard CLI",
-    file: "Jenkinsfile step",
-    language: "bash",
-    code: `source ~/.agentshield-demo/env
-
-# Runs docker only if AgentShield allows it and the token redeems once
-agentshield-guard run --tool docker --action WRITE \\
-  --resource image:agentshield-demo \\
-  -- docker build -t agentshield-demo ./backend
-
-# REVIEW: wait for an operator, claim the approval, then run
-agentshield-guard run --tool kubernetes --action DELETE \\
-  --resource k8s/staging/old-job --wait-for-review \\
-  -- kubectl delete job old-job -n staging`,
-  },
-  {
-    id: "mcp",
-    label: "MCP config",
-    file: "claude_desktop_config.json",
-    language: "json",
-    code: `{
-  "mcpServers": {
-    "agentshield-filesystem": {
-      "command": "/Users/<you>/.agentshield-mcp/run-proxy.sh"
-    }
-  }
-}`,
-  },
-];
-
 /**
- * True facts shown in the closing panel. Tests: backend 803 + frontend 799 + Python 215 (sdk 18, guard 26, simulator
+ * True facts shown in the closing panel. Tests: backend 803 + frontend 766 + Python 215 (sdk 18, guard 26, simulator
  * 71, risk-engine 43, mcp-proxy 57), as run on this branch. Update this when the suites change.
  */
 export const PROOF_POINTS: readonly { value: string; label: string }[] = [
   { value: "7", label: "gates, in a fixed order" },
   { value: "16", label: "content detectors" },
   { value: "60 s", label: "single-use decision tokens" },
-  { value: "1,817", label: "automated tests" },
-];
-
-export const INTEGRATIONS: readonly { name: string; line: string }[] = [
-  { name: "Jenkins", line: "Every side-effecting stage runs through agentshield-guard. One build is one session." },
-  { name: "Claude / MCP", line: "A stdio MCP proxy evaluates each tool call and inspects text output." },
-  { name: "Docker", line: "Builds, pushes and deploys run only after a redeemed decision." },
-  { name: "PostgreSQL", line: "Audit log, reviews, policies and redemptions, migrated with Flyway." },
-  { name: "Python SDK", line: "Standard-library client: evaluate, claim, redeem, inspect output." },
+  { value: "1,784", label: "automated tests" },
 ];
 
 /** "What's inside": the seven layers of the exploded gateway, top to bottom, one short line each. */

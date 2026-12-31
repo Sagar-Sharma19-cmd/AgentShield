@@ -32,7 +32,7 @@ const REVIEW_PARK_MS = 3400;
 
 /** Gate-line glow per tone. Violet is the brand "checking" glow; green, amber and red mean only ALLOW, REVIEW, DENY. */
 const GLOW_CLASS: Record<GlowTone, string> = {
-  pass: "bg-[#7B2CFF] shadow-[0_0_14px_2px_rgba(123,44,255,0.75)]",
+  pass: "bg-[#0071E3] shadow-[0_0_14px_2px_rgba(123,44,255,0.75)]",
   allow: "bg-success shadow-[0_0_14px_2px_color-mix(in_oklch,var(--success)_70%,transparent)]",
   review: "bg-warning shadow-[0_0_14px_2px_color-mix(in_oklch,var(--warning)_70%,transparent)]",
   deny: "bg-danger shadow-[0_0_16px_3px_color-mix(in_oklch,var(--danger)_75%,transparent)]",
@@ -48,7 +48,7 @@ const PILL_TONE: Record<PillPhase, string> = {
 };
 
 const HEAD_TONE: Record<PillPhase, string> = {
-  travel: "bg-[#7B2CFF]",
+  travel: "bg-[#0071E3]",
   flagged: "bg-warning",
   review: "bg-warning",
   approved: "bg-success",
@@ -138,7 +138,7 @@ export function GatewayAnimation() {
   return (
     <figure
       ref={rootRef}
-      className="relative overflow-hidden rounded-2xl border border-[#ECE8E1]/10 bg-[#0B0C13]/85 p-3 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.8)] backdrop-blur-sm sm:p-5"
+      className="relative overflow-hidden rounded-2xl border border-[#ECE8E1]/10 bg-[#0A0A0C] p-3 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.8)] backdrop-blur-sm sm:p-5"
     >
       <figcaption className="sr-only">
         A simulated animation of the AgentShield gateway. Requests from Claude via MCP, Jenkins CI and a custom SDK
@@ -149,14 +149,14 @@ export function GatewayAnimation() {
 
       <div aria-hidden="true">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <CornerLabel className="flex items-center gap-2">
+          <CornerLabel tone="dark" className="flex items-center gap-2">
             <span className="relative flex size-1.5">
-              <span className="absolute inline-flex size-full rounded-full bg-[#7B2CFF] opacity-70 motion-safe:animate-ping" />
-              <span className="relative inline-flex size-1.5 rounded-full bg-[#7B2CFF]" />
+              <span className="absolute inline-flex size-full rounded-full bg-[#0071E3] opacity-70 motion-safe:animate-ping" />
+              <span className="relative inline-flex size-1.5 rounded-full bg-[#0071E3]" />
             </span>
             Live · 7 gates
           </CornerLabel>
-          <CornerLabel>Simulated</CornerLabel>
+          <CornerLabel tone="dark">Simulated</CornerLabel>
         </div>
 
         <div className="grid grid-cols-[2.75rem_minmax(0,1fr)_2.5rem] gap-x-2 sm:grid-cols-[8.25rem_minmax(0,1fr)_4.5rem] sm:gap-x-3">
@@ -247,7 +247,7 @@ export function GatewayAnimation() {
                 <dd className="text-[#ECE8E1] tabular-nums">{reduced ? STILL_TALLY[decision] : tally[decision]}</dd>
               </div>
             ))}
-            <CornerLabel className="text-[0.5625rem]">simulated</CornerLabel>
+            <CornerLabel tone="dark" className="text-[0.5625rem]">simulated</CornerLabel>
           </dl>
           <ol className="flex min-h-[3.75rem] min-w-0 flex-col gap-1 font-mono text-[0.6875rem] sm:max-w-[55%]">
             {(reduced ? STILL_LOG : log).map((entry) => (

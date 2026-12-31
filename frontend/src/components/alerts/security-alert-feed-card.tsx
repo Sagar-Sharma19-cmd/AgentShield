@@ -18,10 +18,14 @@ import { trajectoryEvidence } from "@/lib/trajectory/model";
 import { TrajectoryEscalationBadge, TrajectorySummary } from "@/components/trajectory/trajectory-evidence";
 import { useSecurityAlertFeed } from "@/lib/queries/alerts";
 import { ApiError } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
 import { ALERT_FEED_ID, focusAlertFeed } from "@/components/alerts/alert-feed-anchor";
 
-/** Live feed of DENY and REVIEW decisions. Reads the monitor's cached query, so it adds no timer. */
-export function SecurityAlertFeedCard() {
+/**
+ * Live feed of DENY and REVIEW decisions. Reads the monitor's cached query, so it adds no timer.
+ * `embedded` drops the card surface so the Overview can show it inside its "Needs your attention" card.
+ */
+export function SecurityAlertFeedCard({ embedded = false }: { embedded?: boolean }) {
   const query = useSecurityAlertFeed();
   const { unreadIds, markAllRead } = useSecurityAlerts();
   const alerts = query.data ?? [];
@@ -36,11 +40,12 @@ export function SecurityAlertFeedCard() {
     <DashboardCard
       id={ALERT_FEED_ID}
       focusable
-      title="Live security alerts"
-      description={`Denied and review-required requests. Refreshes every ${ALERT_POLL_MS / 1000} seconds. New events are marked until you mark them read.`}
+      className={embedded ? "h-auto gap-4 rounded-none bg-transparent py-0 [&>[data-slot=card-content]]:px-0 [&>[data-slot=card-header]]:px-0" : undefined}
+      title="Security alerts"
+      description={`Denied and review-required requests. Refreshes every ${ALERT_POLL_MS / 1000} seconds.`}
       action={
         unreadCount > 0 ? (
-          <Button variant="outline" size="sm" onClick={markAllRead}>
+          <Button variant="ghost" size="sm" onClick={markAllRead}>
             Mark all read
           </Button>
         ) : null
@@ -59,7 +64,7 @@ export function SecurityAlertFeedCard() {
               body="Denied and review-required requests appear here as soon as the gateway records them."
             />
           ) : (
-            <ul className="flex flex-col divide-y" aria-label="Security alerts, newest first">
+            <ul className={cn("flex flex-col divide-y", embedded && "-mr-2 max-h-[30rem] overflow-y-auto pr-2")} tabIndex={embedded ? 0 : undefined} aria-label="Security alerts, newest first">
               {alerts.map((alert) => (
                 <AlertRow key={alert.requestId} alert={alert} unread={unreadIds.has(alert.requestId)} />
               ))}

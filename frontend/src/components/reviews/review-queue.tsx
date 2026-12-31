@@ -104,7 +104,7 @@ export function ReviewQueue({ reviews, agentNames, selectedId, now, label, actio
         aria-activedescendant={reviews[active] ? optionId(reviews[active].id) : undefined}
         aria-describedby={hintId}
         onKeyDown={onKeyDown}
-        className="flex flex-col overflow-hidden rounded-lg border border-border bg-card outline-none focus-visible:ring-3 focus-visible:ring-ring/60"
+        className="flex flex-col gap-2 rounded-[16px] outline-none focus-visible:ring-3 focus-visible:ring-ring/60"
       >
         <AnimatePresence initial={false}>
           {reviews.map((review, index) => (
@@ -122,7 +122,7 @@ export function ReviewQueue({ reviews, agentNames, selectedId, now, label, actio
                 setActiveId(review.id);
                 onOpen(review.id);
               }}
-              className="border-b border-border last:border-b-0"
+              className="overflow-hidden rounded-[16px] bg-card"
             >
               <QueueRow
                 review={review}
@@ -173,8 +173,8 @@ function QueueRow({
   return (
     <div
       className={cn(
-        "relative flex cursor-pointer flex-col gap-1.5 px-3 py-2.5 transition-colors duration-150 motion-reduce:transition-none",
-        open ? "bg-muted" : active ? "bg-muted/60" : "hover:bg-muted/40",
+        "relative flex cursor-pointer flex-col gap-2 px-4 py-3.5 transition-colors duration-150 motion-reduce:transition-none",
+        open ? "bg-accent ring-2 ring-primary/40 ring-inset rounded-[16px]" : active ? "bg-accent/70" : "hover:bg-accent/50",
       )}
     >
       {active ? <span aria-hidden="true" className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-primary" /> : null}

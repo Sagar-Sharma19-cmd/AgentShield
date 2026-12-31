@@ -31,8 +31,8 @@ const MAX_SPARKS = 360;
 const SPAWN_PER_SECOND = 26;
 const ORBIT_SECONDS = 2;
 
-const VIOLET = new THREE.Color("#7B2CFF");
-const TRAVEL = new THREE.Color("#CDBBFF");
+const VIOLET = new THREE.Color("#0071E3");
+const TRAVEL = new THREE.Color("#BFDBFF");
 const GREEN = new THREE.Color("#34D17A");
 const AMBER = new THREE.Color("#FFB224");
 const RED = new THREE.Color("#FF4545");
@@ -73,9 +73,15 @@ function pickOutcome(): { decision: DecisionType; ring: number } {
 export interface GatewayCoreProps {
   onOutcome: (decision: DecisionType) => void;
   onUnavailable: () => void;
+  /** Optional scroll progress, 0..1 (a motion value), read every frame: adds rotation and dollies the camera in. */
+  scroll?: { get(): number };
 }
 
-export default function GatewayCore({ onOutcome, onUnavailable }: GatewayCoreProps) {
+export default function GatewayCore({ onOutcome, onUnavailable, scroll }: GatewayCoreProps) {
+  const scrollRef = useRef(scroll);
+  useEffect(() => {
+    scrollRef.current = scroll;
+  }, [scroll]);
   const hostRef = useRef<HTMLDivElement>(null);
   const labelRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const outcomeRef = useRef(onOutcome);
@@ -102,7 +108,7 @@ export default function GatewayCore({ onOutcome, onUnavailable }: GatewayCorePro
     host.prepend(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#07080D");
+    scene.background = new THREE.Color("#000000");
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
     const core = new THREE.Group();
     scene.add(core);
@@ -122,7 +128,7 @@ export default function GatewayCore({ onOutcome, onUnavailable }: GatewayCorePro
     // A faint axis of light through the rings.
     const axis = new THREE.Mesh(
       new THREE.CylinderGeometry(0.008, 0.008, END_X - START_X, 8),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color("#6B4CFF"), transparent: true, opacity: 0.35, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color("#2F8CFF"), transparent: true, opacity: 0.3, toneMapped: false }),
     );
     axis.rotation.z = Math.PI / 2;
     core.add(axis);
@@ -182,10 +188,11 @@ export default function GatewayCore({ onOutcome, onUnavailable }: GatewayCorePro
 
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 1.15, 0.55, 0.1);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.9, 0.5, 0.1);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
 
+    let baseZ = 10.5;
     const resize = () => {
       const width = host.clientWidth;
       const height = host.clientHeight;
@@ -196,7 +203,8 @@ export default function GatewayCore({ onOutcome, onUnavailable }: GatewayCorePro
       composer.setSize(width, height);
       bloom.resolution.set(width, height);
       camera.aspect = width / height;
-      camera.position.set(0, 0.9, width / height < 1 ? 15 : width / height < 1.6 ? 13 : 10.5);
+      baseZ = width / height < 1 ? 15 : width / height < 1.6 ? 13 : 10.5;
+      camera.position.set(0, 0.9, baseZ);
       camera.lookAt(0, 0, 0);
       camera.updateProjectionMatrix();
     };
@@ -270,7 +278,9 @@ export default function GatewayCore({ onOutcome, onUnavailable }: GatewayCorePro
 
       pointer.x += (pointer.tx - pointer.x) * 0.05;
       pointer.y += (pointer.ty - pointer.y) * 0.05;
-      core.rotation.y = -0.55 + Math.sin(elapsed * 0.18) * 0.18 + pointer.x * 0.3;
+      const progress = scrollRef.current?.get() ?? 0;
+      camera.position.z = baseZ * (1 - 0.32 * progress);
+      core.rotation.y = -0.55 + Math.sin(elapsed * 0.18) * 0.18 + pointer.x * 0.3 + progress * 1.1;
       core.rotation.x = 0.12 + Math.sin(elapsed * 0.13) * 0.05 + pointer.y * 0.16;
       core.rotation.z = Math.sin(elapsed * 0.1) * 0.03;
 
@@ -452,7 +462,7 @@ export default function GatewayCore({ onOutcome, onUnavailable }: GatewayCorePro
             ref={(element) => {
               labelRefs.current[index] = element;
             }}
-            className="absolute top-0 left-0 font-mono text-[0.5625rem] max-sm:hidden tracking-[0.16em] whitespace-nowrap text-[#ECE8E1]/55 uppercase transition-colors duration-200 will-change-transform data-[hot=deny]:text-danger-text data-[hot=pass]:text-[#ECE8E1] data-[hot=review]:text-warning-text sm:text-[0.625rem]"
+            className="absolute top-0 left-0 font-mono text-[0.5625rem] max-sm:hidden tracking-[0.16em] whitespace-nowrap text-white/55 uppercase transition-colors duration-200 will-change-transform data-[hot=deny]:text-danger-text data-[hot=pass]:text-white data-[hot=review]:text-warning-text sm:text-[0.625rem]"
           >
             {gate}
           </span>

@@ -11,7 +11,7 @@ import { useAdminKey } from "@/lib/auth/admin-key";
 /** Placeholder rows shaped like the loaded table, so the layout does not jump when data arrives. */
 export function ActivityLoading() {
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card" aria-busy="true" aria-label="Loading activity">
+    <div className="overflow-hidden rounded-[16px] bg-card" aria-busy="true" aria-label="Loading activity">
       <div className="hidden h-9 items-center gap-4 border-b border-border px-3 md:flex">
         {[16, 20, 16, 12, 28, 14, 16].map((width, index) => (
           <Skeleton key={index} className="h-2.5" style={{ width: `${width}%` }} />

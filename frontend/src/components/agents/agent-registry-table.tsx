@@ -23,7 +23,7 @@ const HEAD = "px-3 py-2 text-left font-mono text-[0.6875rem] font-normal trackin
  */
 export function AgentRegistryTable({ agents, selectedId, onSelect }: AgentRegistryTableProps) {
   return (
-    <div className="hidden overflow-hidden rounded-lg border border-border bg-card md:block">
+    <div className="hidden overflow-hidden rounded-[16px] bg-card md:block">
       <table className="w-full table-fixed text-sm">
         <caption className="sr-only">Registered agents</caption>
         <thead>

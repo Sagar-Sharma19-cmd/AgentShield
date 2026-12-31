@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   addToTally,
   AGENTS,
-  CODE_SAMPLES,
   EMPTY_TALLY,
   formatElapsed,
-  GATE_LINES,
   GATES,
   GATEWAY_SCRIPT,
   gatePosition,
@@ -13,13 +11,11 @@ import {
   LAYERS,
   layerNumber,
   PROOF_POINTS,
-  TERMINAL_SCRIPT,
 } from "./welcome";
 
 describe("gates and layers", () => {
-  it("lists the seven gates in gateway order, each with one line", () => {
+  it("lists the seven gates in gateway order", () => {
     expect(GATES).toEqual(["Identity", "Permission", "Inspection", "Policy", "Risk", "Trajectory", "Decision"]);
-    for (const gate of GATES) expect(GATE_LINES[gate].length).toBeGreaterThan(0);
   });
 
   it("explodes the same seven layers, numbered 01 to 07", () => {
@@ -86,20 +82,7 @@ describe("helpers", () => {
 });
 
 describe("copy grounded in the code", () => {
-  it("replays the guard's own review messages and ends in success", () => {
-    const text = TERMINAL_SCRIPT.map((line) => line.text);
-    expect(text[0]).toMatch(/^agentshield-guard run .*--wait-for-review -- docker push/);
-    expect(text).toContain("agentshield-guard: APPROVED by priya; approval claimed.");
-    expect(text).toContain("agentshield-guard: decision redeemed; running docker.");
-    expect(text.at(-1)).toBe("Finished: SUCCESS");
-  });
-
-  it("offers the three integration samples", () => {
-    expect(CODE_SAMPLES.map((sample) => sample.label)).toEqual(["Python SDK", "guard CLI", "MCP config"]);
-    expect(CODE_SAMPLES[0].code).toContain("client.redeem(");
-  });
-
   it("states only the verified numbers", () => {
-    expect(PROOF_POINTS.map((point) => point.value)).toEqual(["7", "16", "60 s", "1,817"]);
+    expect(PROOF_POINTS.map((point) => point.value)).toEqual(["7", "16", "60 s", "1,784"]);
   });
 });

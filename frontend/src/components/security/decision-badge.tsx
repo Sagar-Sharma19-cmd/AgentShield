@@ -28,7 +28,7 @@ export function DecisionBadge({ decision, className }: { decision: DecisionType;
   return (
     <span
       className={cn(
-        "inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-xs font-medium",
+        "inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full border border-transparent px-2.5 text-xs font-medium",
         tone,
         className,
       )}

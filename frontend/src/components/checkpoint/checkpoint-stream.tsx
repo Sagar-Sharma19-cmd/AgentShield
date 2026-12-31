@@ -8,31 +8,19 @@ import { alertDetailHref } from "@/components/alerts/security-alert-toast";
 import { SectionEmpty, SectionError } from "@/components/dashboard/section-states";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { GATE_LABELS, GATES, type Gate } from "@/lib/checkpoint/gates";
-import { DEFAULT_STREAM_LIMITS, dotsByGate, outcomePhrase, planStream, summarizeArrivals, type StreamDot, type StreamPlan, type StreamRow } from "@/lib/checkpoint/stream";
+import { outcomePhrase, planStream, summarizeArrivals, type StreamDot, type StreamPlan, type StreamRow } from "@/lib/checkpoint/stream";
+import { relativeTime } from "@/lib/activity/table-model";
+import { DecisionBadge } from "@/components/security/decision-badge";
 import { formatTimestamp } from "@/lib/format";
-import { useElementWidth } from "@/lib/hooks/use-element-width";
 import { ACTION_LABELS } from "@/lib/labels";
-import { checkpointMotion, easings } from "@/lib/motion/tokens";
+import { easings } from "@/lib/motion/tokens";
 import { useRecentEvaluations } from "@/lib/queries/dashboard";
-import { cn } from "@/lib/utils";
-import { CheckpointPanel, MicroLabel } from "./checkpoint-panel";
-import { DECISION_MARKS, DecisionIcon, DecisionLegend } from "./decision-mark";
-
-/** Compact gate labels for narrow screens; the full label is always available to screen readers. */
-const SHORT_LABELS: Record<Gate, string> = {
-  IDENTITY: "ID",
-  PERMISSION: "Perm",
-  INSPECTION: "Scan",
-  POLICY: "Policy",
-  RISK_ENGINE: "Risk",
-  TRAJECTORY: "Traj",
-  PASSED: "Allow",
-};
+import { CheckpointPanel } from "./checkpoint-panel";
+import { DECISION_MARKS } from "./decision-mark";
 
 /**
- * Every recent request as a dot that travels left to right and stops at the gate that decided it.
- * Reads the existing recent-evaluations query; no extra requests.
+ * "Live decisions": the newest requests as a quiet list (decision pill, agent, tool · action, resource, relative
+ * time). Reads the existing recent-evaluations query; no extra requests. Pause freezes the list.
  */
 export function CheckpointStream() {
   const query = useRecentEvaluations();
@@ -41,12 +29,12 @@ export function CheckpointStream() {
 
   return (
     <CheckpointPanel
-      eyebrow="Checkpoint stream"
-      title="Where each request stopped"
-      description={`The ${DEFAULT_STREAM_LIMITS.maxDots} most recent requests, placed at the gate that decided them. Allowed requests travel the whole line.`}
+      eyebrow="Live decisions"
+      title="Live decisions"
+      description="The newest requests and what the gateway decided."
       action={
         rows && rows.length > 0 ? (
-          <Button variant="outline" size="sm" aria-pressed={paused} onClick={() => setPaused((value) => !value)}>
+          <Button variant="ghost" size="sm" aria-pressed={paused} onClick={() => setPaused((value) => !value)}>
             {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
             {paused ? "Resume" : "Pause"}
           </Button>
@@ -102,34 +90,20 @@ function StreamBody({ rows, version, paused }: { rows: readonly StreamRow[]; ver
   return <StreamGrid state={current} paused={paused} />;
 }
 
+/** Rows shown in the list; the rest of the sample is one click away in Activity. */
+const LIST_LIMIT = 10;
+
 function StreamGrid({ state, paused }: { state: StreamState; paused: boolean }) {
-  const [gridRef, width] = useElementWidth<HTMLDivElement>();
-  const columnWidth = width / GATES.length;
-  const columns = dotsByGate(state.plan.dots);
-  // Keyboard order: left to right by gate, oldest to newest within a gate.
-  const ordered = GATES.flatMap((gate) => columns[gate]);
-  const [focusIndex, setFocusIndex] = useState(0);
-  const activeIndex = Math.min(focusIndex, Math.max(0, ordered.length - 1));
+  // Newest first. The plan keeps dots oldest first, so new arrivals are at its end.
+  const ordered = [...state.plan.dots].reverse().slice(0, LIST_LIMIT);
   const linkRefs = useRef(new Map<string, HTMLAnchorElement>());
 
-  function moveFocus(next: number) {
-    const clamped = Math.min(ordered.length - 1, Math.max(0, next));
-    setFocusIndex(clamped);
-    linkRefs.current.get(ordered[clamped]?.row.requestId ?? "")?.focus();
-  }
-
   function onKeyDown(event: React.KeyboardEvent, index: number) {
-    const moves: Record<string, number> = {
-      ArrowRight: index + 1,
-      ArrowDown: index + 1,
-      ArrowLeft: index - 1,
-      ArrowUp: index - 1,
-      Home: 0,
-      End: ordered.length - 1,
-    };
+    const moves: Record<string, number> = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: ordered.length - 1 };
     if (!(event.key in moves)) return;
     event.preventDefault();
-    moveFocus(moves[event.key]);
+    const next = Math.min(ordered.length - 1, Math.max(0, moves[event.key]));
+    linkRefs.current.get(ordered[next]?.row.requestId ?? "")?.focus();
   }
 
   const lastUpdate =
@@ -138,120 +112,89 @@ function StreamGrid({ state, paused }: { state: StreamState; paused: boolean }) 
 
   return (
     <div className="flex flex-col gap-3">
-      <div
-        ref={gridRef}
-        role="group"
-        aria-label={`Checkpoint stream, ${ordered.length} requests. Arrow keys move between requests; Enter opens the audit record.`}
-        className="grid grid-cols-6 overflow-hidden rounded-lg border border-border"
-      >
-        {GATES.map((gate, column) => (
-          <div key={gate} className={cn("flex min-w-0 flex-col", column > 0 && "border-l border-dashed border-border")}>
-            <div className="flex items-baseline justify-between gap-1 border-b border-dashed border-border px-1.5 py-2 sm:px-2.5">
-              <MicroLabel className="truncate">
-                <span aria-hidden="true" className="sm:hidden">
-                  {SHORT_LABELS[gate]}
-                </span>
-                <span className="max-sm:sr-only">{GATE_LABELS[gate]}</span>
-              </MicroLabel>
-              <span className="font-mono text-[0.6875rem] tabular-nums text-muted-foreground">
-                {columns[gate].length}
-                <span className="sr-only"> requests</span>
-              </span>
-            </div>
-            <ul className="flex min-h-32 flex-wrap content-start gap-1 p-1.5 sm:p-2.5" aria-label={`${GATE_LABELS[gate]} gate`}>
-              {columns[gate].map((dot) => {
-                const index = ordered.indexOf(dot);
-                return (
-                  <li key={dot.row.requestId}>
-                    <Dot
-                      dot={dot}
-                      travelFrom={-dot.column * columnWidth}
-                      tabIndex={index === activeIndex ? 0 : -1}
-                      onFocus={() => setFocusIndex(index)}
-                      onKeyDown={(event) => onKeyDown(event, index)}
-                      refCallback={(node) => {
-                        if (node) linkRefs.current.set(dot.row.requestId, node);
-                        else linkRefs.current.delete(dot.row.requestId);
-                      }}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+      <ul aria-label={`Live decisions, ${ordered.length} newest first. Arrow keys move between rows.`} className="-mx-2 flex flex-col">
+        {ordered.map((dot, index) => (
+          <DecisionRow
+            key={dot.row.requestId}
+            dot={dot}
+            now={state.asOf}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            refCallback={(node) => {
+              if (node) linkRefs.current.set(dot.row.requestId, node);
+              else linkRefs.current.delete(dot.row.requestId);
+            }}
+          />
         ))}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <DecisionLegend />
-        {/* Visible and announced: what changed in the last refresh. */}
-        <p role="status" className="text-xs text-muted-foreground">
-          {paused ? `Paused at ${formatTimestamp(new Date(state.asOf).toISOString())}. ` : null}
-          {lastUpdate}
-        </p>
-      </div>
+      </ul>
+      {/* Visible and announced: what changed in the last refresh. */}
+      <p role="status" className="text-xs text-muted-foreground">
+        {paused ? `Paused at ${formatTimestamp(new Date(state.asOf).toISOString())}. ` : null}
+        {lastUpdate}
+      </p>
     </div>
   );
 }
 
-interface DotProps {
+interface RowProps {
   dot: StreamDot;
-  travelFrom: number;
-  tabIndex: number;
-  onFocus: () => void;
+  now: number;
   onKeyDown: (event: React.KeyboardEvent) => void;
   refCallback: (node: HTMLAnchorElement | null) => void;
 }
 
 /**
- * One request. The wrapper span is the only transformed element (it travels on x); it holds no
- * sticky or fixed content. MotionConfig's reducedMotion="user" drops the travel, so the dot fades in
- * at its gate. Dots that were already on screen never replay, because motion's `initial` only
- * applies on mount and each dot is keyed by requestId.
+ * One decision: pill, agent, tool · action, the resource (truncated, full text in the tooltip) and relative time.
+ * Rows that arrive with a refresh slide in; rows already on screen never replay, because `initial` applies only
+ * on mount and each row is keyed by requestId. MotionConfig's reducedMotion="user" drops the movement.
  */
-function Dot({ dot, travelFrom, tabIndex, onFocus, onKeyDown, refCallback }: DotProps) {
+function DecisionRow({ dot, now, onKeyDown, refCallback }: RowProps) {
   const { row } = dot;
   const label = `${DECISION_MARKS[row.decision].label}: ${outcomePhrase(row.decision, dot.gate)}. ${ACTION_LABELS[row.action]} ${row.resource} with ${row.tool}, agent ${row.agentId}, ${formatTimestamp(row.timestamp)}. Open audit record.`;
-
   return (
-    <motion.span
-      className="inline-flex"
-      initial={dot.travels ? { x: travelFrom, opacity: 0 } : false}
-      animate={{ x: 0, opacity: 1 }}
-      transition={{
-        x: { duration: checkpointMotion.travel, ease: easings.enter, delay: dot.order * checkpointMotion.stagger },
-        opacity: { duration: checkpointMotion.travel / 2, delay: dot.order * checkpointMotion.stagger },
-      }}
+    <motion.li
+      initial={dot.travels ? { opacity: 0, y: -6 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: easings.enter, delay: Math.max(0, dot.order) * 0.03 }}
     >
       <Link
         ref={refCallback}
         href={alertDetailHref(row.requestId)}
         aria-label={label}
-        title={label}
-        tabIndex={tabIndex}
-        onFocus={onFocus}
         onKeyDown={onKeyDown}
-        className="flex size-6 items-center justify-center rounded-full outline-none transition-colors duration-150 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+        className="grid grid-cols-[8.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] px-2 py-2.5 outline-none transition-colors hover:bg-background focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <DecisionIcon decision={row.decision} />
+        <DecisionBadge decision={row.decision} className="justify-self-start" />
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate text-sm">
+            <span className="font-medium">{row.agentId}</span>
+            <span className="text-muted-foreground">
+              {" "}
+              · {row.tool} · {ACTION_LABELS[row.action]}
+            </span>
+          </span>
+          <span title={row.resource} className="truncate font-mono text-xs text-muted-foreground">
+            {row.resource}
+          </span>
+        </span>
+        <time dateTime={row.timestamp} title={formatTimestamp(row.timestamp)} className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+          {relativeTime(row.timestamp, now)}
+        </time>
       </Link>
-    </motion.span>
+    </motion.li>
   );
 }
 
 function StreamSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading the checkpoint stream" className="grid grid-cols-6 overflow-hidden rounded-lg border border-border">
-      {GATES.map((gate, column) => (
-        <div key={gate} className={cn("flex flex-col", column > 0 && "border-l border-dashed border-border")}>
-          <div className="border-b border-dashed border-border px-2.5 py-2">
-            <Skeleton className="h-3 w-3/4" />
+    <div aria-busy="true" aria-label="Loading live decisions" className="flex flex-col gap-4">
+      {Array.from({ length: 6 }, (_, index) => (
+        <div key={index} className="grid grid-cols-[8.25rem_minmax(0,1fr)_3rem] items-center gap-3">
+          <Skeleton className="h-6 w-16 rounded-full" />
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className="h-3.5 w-2/3" />
+            <Skeleton className="h-3 w-1/2" />
           </div>
-          <div className="flex min-h-32 flex-wrap content-start gap-1.5 p-2.5">
-            {Array.from({ length: column === GATES.length - 1 ? 6 : 2 }, (_, index) => (
-              <Skeleton key={index} className="size-5 rounded-full" />
-            ))}
-          </div>
+          <Skeleton className="h-3 w-full" />
         </div>
       ))}
     </div>

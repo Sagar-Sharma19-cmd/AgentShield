@@ -127,8 +127,7 @@ function BrandMark({ compact = false }: { compact?: boolean }) {
     >
       <LogoTile />
       <span className={cn("min-w-0 leading-tight", compact && "sr-only")}>
-        <span className="block font-heading text-sm font-semibold tracking-tight">AgentShield</span>
-        <span className="block truncate text-xs text-muted-foreground">Runtime security gateway</span>
+        <span className="block font-heading text-[0.9375rem] font-semibold tracking-[-0.01em]">AgentShield</span>
       </span>
     </Link>
   );
@@ -145,11 +144,11 @@ function DesktopSidebar({ pendingReviews, navItems }: { pendingReviews: number |
       id={SIDEBAR_ID}
       aria-label="Sidebar"
       className={cn(
-        "hidden md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col md:border-r md:border-sidebar-border md:bg-sidebar md:text-sidebar-foreground",
+        "hidden md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col md:bg-sidebar md:text-sidebar-foreground",
         collapsed ? "md:w-14" : "md:w-60",
       )}
     >
-      <div className={cn("flex h-14 shrink-0 items-center border-b border-sidebar-border", collapsed ? "justify-center px-2" : "px-4")}>
+      <div className={cn("flex h-14 shrink-0 items-center", collapsed ? "justify-center px-2" : "px-5")}>
         <BrandMark compact={collapsed} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto py-4">
@@ -184,7 +183,7 @@ function ConsoleHeader({
   const crumbs = breadcrumbsFor(pathname);
 
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 max-md:gap-3 md:px-6">
+    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 bg-background/80 px-4 backdrop-blur-xl [border-bottom:1px_solid_var(--border)] max-md:gap-3 md:px-8">
       <MobileMenu pendingReviews={pendingReviews} navItems={navItems} />
       <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
         <ol className="flex min-w-0 items-center gap-1.5 text-sm">
@@ -302,7 +301,7 @@ function MobileMenu({ pendingReviews, navItems }: { pendingReviews: number | und
         </Button>
       </SheetTrigger>
       <SheetContent side="left" className="flex w-72 flex-col gap-0 bg-sidebar p-0 text-sidebar-foreground sm:max-w-xs">
-        <SheetHeader className="h-14 shrink-0 justify-center border-b border-sidebar-border px-4">
+        <SheetHeader className="h-14 shrink-0 justify-center px-5">
           <SheetTitle className="sr-only">Console navigation</SheetTitle>
           <SheetDescription className="sr-only">Move between console sections.</SheetDescription>
           <BrandMark />
@@ -329,7 +328,7 @@ function SessionFooter({ collapsed }: { collapsed: boolean }) {
   return (
     <div
       className={cn(
-        "flex shrink-0 border-t border-sidebar-border",
+        "flex shrink-0",
         collapsed ? "flex-col items-center gap-2 px-2 py-3" : "items-center justify-between gap-2 px-4 py-3",
       )}
     >
@@ -343,17 +342,14 @@ function SessionFooter({ collapsed }: { collapsed: boolean }) {
         </div>
         <div className={cn("flex min-w-0 flex-wrap items-center gap-1.5", collapsed && "flex-col")}>
           <span
-            className={cn(
-              "inline-flex items-center rounded border border-sidebar-border px-1.5 py-0.5 text-[0.6875rem] font-medium text-foreground",
-              collapsed && "sr-only",
-            )}
+            className={cn("inline-flex items-center text-xs text-muted-foreground", collapsed && "sr-only")}
           >
             <span className="sr-only">Role: </span>
             {roleLabel}
           </span>
           <span
             title={collapsed ? `Environment: ${ENVIRONMENT_LABEL}` : undefined}
-            className="inline-flex items-center gap-1 rounded border border-sidebar-border px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted-foreground"
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground"
           >
             <Server aria-hidden="true" className="size-3" />
             <span className="sr-only">Environment: </span>
