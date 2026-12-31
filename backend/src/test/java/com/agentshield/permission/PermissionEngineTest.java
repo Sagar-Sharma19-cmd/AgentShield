@@ -26,7 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DataJpaTest
+// Own H2 database: other test classes commit rows to the shared one, and class order differs between machines.
+@DataJpaTest(properties = "spring.datasource.url=jdbc:h2:mem:permission_engine_test;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 @org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase(replace = org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase.Replace.NONE)
 @Import(PermissionEngine.class)
 @ActiveProfiles("test")
