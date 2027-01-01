@@ -25,7 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * Phase 4 — AuditService read API: requestId correlation lookup and the paginated,
  * filterable search backing GET /api/v1/audit.
  */
-@DataJpaTest
+// Own H2 database: other test classes commit rows to the shared one, and class order differs between machines.
+@DataJpaTest(properties = "spring.datasource.url=jdbc:h2:mem:audit_service_test;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE")
 @org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase(replace = org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase.Replace.NONE)
 @Import(AuditService.class)
 @ActiveProfiles("test")
