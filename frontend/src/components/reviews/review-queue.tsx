@@ -3,7 +3,6 @@
 import { useId, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Kbd } from "@/components/shell/command-palette";
-import { RiskTierBadge } from "@/components/security/risk-tier-badge";
 import { isTypingTarget } from "@/lib/activity/table-model";
 import { formatTimestamp } from "@/lib/format";
 import { ACTION_LABELS } from "@/lib/labels";
@@ -14,6 +13,7 @@ import { reviewSignal } from "@/lib/reviews/signal";
 import { cn } from "@/lib/utils";
 import type { ReviewRequestResponse } from "@/types/api";
 import { ExpiryCountdown } from "./expiry-countdown";
+import { ReviewRiskSummary } from "./review-risk";
 import { ReviewSignalMark } from "./review-signal";
 import { ReviewStatusBadge } from "./review-status-badge";
 
@@ -194,12 +194,7 @@ function QueueRow({
         {review.resource}
       </p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        <RiskTierBadge tier={review.riskTier} className="h-5 px-1.5 text-[0.6875rem]" />
-        <span className="font-mono tabular-nums">
-          <span className="sr-only">Effective score </span>
-          {review.riskScore}
-          <span className="text-muted-foreground">/100</span>
-        </span>
+        <ReviewRiskSummary review={review} compact />
         <ReviewSignalMark signal={reviewSignal(review)} className="text-muted-foreground" />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">

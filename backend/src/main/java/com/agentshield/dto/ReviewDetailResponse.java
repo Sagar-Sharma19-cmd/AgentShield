@@ -1,5 +1,6 @@
 package com.agentshield.dto;
 
+import com.agentshield.audit.AuditLog;
 import com.agentshield.inspection.ArgumentPreview;
 import com.agentshield.review.ReviewRequest;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
@@ -14,7 +15,7 @@ import java.time.Instant;
  */
 public record ReviewDetailResponse(@JsonUnwrapped ReviewRequestResponse review, ArgumentPreview argumentsPreview) {
 
-    public static ReviewDetailResponse from(ReviewRequest review, Instant now) {
-        return new ReviewDetailResponse(ReviewRequestResponse.from(review, now), review.getArgumentsPreview());
+    public static ReviewDetailResponse from(ReviewRequest review, Instant now, AuditLog audit) {
+        return new ReviewDetailResponse(ReviewRequestResponse.from(review, now, audit), review.getArgumentsPreview());
     }
 }

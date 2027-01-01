@@ -33,7 +33,7 @@ After the first admin exists, `POST /api/v1/auth/setup` returns **404** forever 
 |---|---|
 | VIEWER | every GET (overview, activity, audit, reviews, agents, tools, policies) |
 | REVIEWER | VIEWER + start, approve and reject reviews |
-| ADMIN | everything: agents, tools, grants, policies (including dry-run), Settings > Users and Admin log |
+| ADMIN | everything: agents, tools, grants, policies (including dry-run), Settings > Users, Alerts and Admin log |
 | admin API key | same as ADMIN; recorded as `admin-key` |
 
 Enforced in `SecurityConfig`. The console hides or disables what a role cannot do and names the role

@@ -99,6 +99,12 @@
             <version>9.37.3</version>
         </dependency>
 
+        <!-- Jakarta Mail for email alerts. Used directly; spring.mail.* is not set, so no mail bean is created. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- Testing -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -124,6 +130,17 @@
     <!-- Build -->
     <build>
         <plugins>
+            <!-- A shell that has sourced .env.alerts must not make the tests send real alerts. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <environmentVariables>
+                        <AGENTSHIELD_ALERTS_TELEGRAM_ENABLED>false</AGENTSHIELD_ALERTS_TELEGRAM_ENABLED>
+                        <AGENTSHIELD_ALERTS_EMAIL_ENABLED>false</AGENTSHIELD_ALERTS_EMAIL_ENABLED>
+                    </environmentVariables>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

@@ -9,6 +9,7 @@
 .env
 .env.*
 !.env.example
+# .env.alerts (alert channel secrets, scripts/setup-alerts.sh) is covered by .env.* above.
 # MCP demo only: every value in this file is fake (see demo-workspace/README.md).
 !demo-workspace/.env
 *.secret

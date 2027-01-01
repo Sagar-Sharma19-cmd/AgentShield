@@ -64,6 +64,10 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8081:8081"
+    # Alert channels (scripts/setup-alerts.sh). Optional: without this file alerts are off.
+    env_file:
+      - path: .env.alerts
+        required: false
     environment:
       SERVER_PORT: "8081"
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-agentshield}

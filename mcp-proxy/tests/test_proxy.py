@@ -8,7 +8,7 @@ import os
 import mcp_types as types
 import pytest
 
-from agentshield_mcp_proxy.enforcer import MAX_INSPECT_CHARS
+from agentshield_mcp_proxy.enforcer import MAX_INSPECT_CHARS, reason_line
 from agentshield_mcp_proxy.gateway import sdk
 
 from .conftest import (API_KEY, REVIEW_ID, TOKEN, FakeDownstream, FakeGateway, evaluation, proxy, review_status,
@@ -213,12 +213,43 @@ async def test_review_still_pending_is_held_with_review_id(root):
     async with proxy(root, gateway, wait=9) as (client, enforcer, downstream):
         result = await client.call_tool("write_file", {"path": "notes/x.txt", "content": "a@b.com"})
     assert result.is_error
-    assert text_of(result) == (f"Held for human review {REVIEW_ID}. Approve it in the AgentShield console, then ask "
-                               "me to retry this exact action.")
+    assert text_of(result) == (f"Held for human review {REVIEW_ID}. Reason: REVIEW by test. Approve it in the "
+                               "AgentShield console, then ask me to retry this exact action.")
     # polled at 0, 3, 6 and 9 seconds, then gave up
     assert len(gateway.of("get_review")) == 4
     assert downstream.calls == [] and gateway.of("redeem") == []
     assert len(enforcer.reviews) == 1
+
+
+async def test_held_waiting_and_progress_messages_carry_the_reason_but_no_value(root):
+    reason = ("Action is within permitted policy bounds. Held for review by content inspection: arguments contain an "
+              "email address at arguments.content.\n\u202e A person must check this before it is sent")
+    gateway = FakeGateway(
+        decide=lambda resource, action, args: evaluation("REVIEW", resource, action, review_id=REVIEW_ID, reason=reason),
+        reviews=[review_status("PENDING", resource="notes/x.txt")])
+    messages = []
+
+    async def on_progress(progress, total, message):
+        messages.append(message)
+
+    args = {"path": "notes/x.txt", "content": "write to a@b.com"}
+    async with proxy(root, gateway, wait=6) as (client, _enforcer, _downstream):
+        held = text_of(await client.call_tool("write_file", args, progress_callback=on_progress))
+        again = text_of(await client.call_tool("write_file", args))
+    why = ("Reason: Action is within permitted policy bounds. Held for review by content inspection: arguments contain "
+           "an email address at arguments.content. A person must check this before it is sent.")
+    assert messages == [f"Waiting for human review {REVIEW_ID} in the AgentShield console. {why}"] * 2
+    assert held.startswith(f"Held for human review {REVIEW_ID}. {why} Approve it")
+    assert again.startswith(f"Still waiting for human review {REVIEW_ID}") and why in again
+    for text in [held, again, *messages]:
+        assert "a@b.com" not in text and "\n" not in text and "\u202e" not in text
+
+
+def test_reason_line():
+    assert reason_line([""]) == "" and reason_line([]) == ""
+    assert reason_line(["Same.", "Same."]) == " Reason: Same."
+    assert reason_line(["One", "Two."]) == " Reasons: One. Two."
+    assert len(reason_line(["x" * 5000])) < 520
 
 
 async def test_review_approved_while_waiting_claims_redeems_and_runs(root):
@@ -286,7 +317,7 @@ async def test_retry_while_still_pending_returns_at_once_without_new_review(root
         assert enforcer.monotonic() == waited  # the retry did not wait at all
     assert again.is_error
     assert text_of(again) == (f"Still waiting for human review {REVIEW_ID} (status: IN_REVIEW, expires "
-                              "2099-01-01 00:00:00 UTC). Approve it in the AgentShield console, then ask me to retry.")
+                              "2099-01-01 00:00:00 UTC). Reason: REVIEW by test. Approve it in the AgentShield console, then ask me to retry.")
     assert len(gateway.of("get_review")) == polls + 1  # one read of the review, no polling
     assert len(gateway.of("evaluate")) == 1
     assert downstream.calls == [] and gateway.of("claim") == []

@@ -1,5 +1,6 @@
 import {
   Activity,
+  BellRing,
   Bot,
   LayoutDashboard,
   ScrollText,
@@ -46,6 +47,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 /** Settings pages (Phase L1). ADMIN only: they are left out of the navigation for other roles. */
 export const SETTINGS_NAV_ITEMS: readonly NavItem[] = [
   { label: "Users", href: "/settings/users", icon: Users, group: "settings" },
+  { label: "Alerts", href: "/settings/alerts", icon: BellRing, group: "settings" },
   { label: "Admin log", href: "/settings/admin-log", icon: ScrollText, group: "settings" },
 ];
 

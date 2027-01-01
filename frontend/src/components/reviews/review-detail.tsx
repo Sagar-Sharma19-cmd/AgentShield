@@ -5,8 +5,6 @@ import { ArrowRight } from "lucide-react";
 import { DecisionPath } from "@/components/activity/decision-path";
 import { ContentFindings } from "@/components/inspection/content-findings";
 import { SectionError } from "@/components/dashboard/section-states";
-import { RiskTierBadge } from "@/components/security/risk-tier-badge";
-import { TrajectorySummary } from "@/components/trajectory/trajectory-evidence";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ReviewOutcome } from "@/lib/activity/decision-path";
 import { ApiError } from "@/lib/api/client";
@@ -17,12 +15,12 @@ import { isEffectivelyExpired } from "@/lib/reviews/expiry";
 import { resolveAgentLookup, type AgentLookup, type ConfirmableAction } from "@/lib/reviews/model";
 import { resolvedSignal } from "@/lib/reviews/signal";
 import { REVIEW_TAB_LABELS, buildWorkspaceHref, tabFor, type ReviewTab } from "@/lib/reviews/tabs";
-import { trajectoryEvidence } from "@/lib/trajectory/model";
 import type { ReviewDetailResponse, ReviewRequestResponse } from "@/types/api";
 import { ContentPreview } from "./content-preview";
 import { ExpiryCountdown } from "./expiry-countdown";
 import { ReviewActions } from "./review-actions";
 import { GrantSection, RequestFacts } from "./review-detail-sections";
+import { ReviewRiskBreakdown, ReviewRiskSummary } from "./review-risk";
 import { ReviewSignalMark } from "./review-signal";
 import { ReviewStamp } from "./review-status-badge";
 import { ReviewTimeline } from "./review-timeline";
@@ -41,7 +39,7 @@ export interface ReviewDetailProps {
 
 /**
  * Full review, fetched by id so a deep link, or a review that changed since the queue loaded, shows the
- * current state. Header, why it needs review (decision path), timeline, what will be sent, actions, request facts.
+ * current state. Header, why it needs review (decision path), risk scores, timeline, what will be sent, actions, request facts.
  */
 export function ReviewDetail({ reviewId, ...props }: ReviewDetailProps) {
   const query = useReview(reviewId);
@@ -95,16 +93,9 @@ function ReviewDetailBody({
             <dd className="font-medium">{agentName ?? <span className="font-mono text-xs">{review.agentId}</span>}</dd>
           </div>
           <div className="flex items-center gap-1.5">
-            <dt className="text-muted-foreground">Effective score</dt>
-            <dd className="font-mono tabular-nums">
-              {review.riskScore}
-              <span className="text-muted-foreground">/100</span>
-            </dd>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <dt className="sr-only">Tier</dt>
+            <dt className="text-muted-foreground">Risk</dt>
             <dd>
-              <RiskTierBadge tier={review.riskTier} />
+              <ReviewRiskSummary review={review} />
             </dd>
           </div>
         </dl>
@@ -123,6 +114,8 @@ function ReviewDetailBody({
       </header>
 
       <WhySection review={review} now={now} />
+
+      <ReviewRiskBreakdown review={review} />
 
       <section aria-labelledby="review-findings-heading" className="flex flex-col gap-3">
         <h3 id="review-findings-heading" className="text-sm font-medium">
@@ -154,8 +147,8 @@ function ReviewDetailBody({
 }
 
 /**
- * Why the gateway held it: the signal that escalated it, the recorded reason, the decision path from the
- * audit row (the same DecisionPath as Activity) and, when present, the trajectory factors.
+ * Why the gateway held it: the signal that escalated it, the recorded reason and the decision path from the
+ * audit row (the same DecisionPath as Activity).
  */
 function WhySection({ review, now }: { review: ReviewRequestResponse; now: number }) {
   const audit = useAuditEvent(review.requestId);
@@ -167,7 +160,6 @@ function WhySection({ review, now }: { review: ReviewRequestResponse; now: numbe
     expired: isEffectivelyExpired(review, now),
   };
   const signal = resolvedSignal(review, audit.data);
-  const evidence = trajectoryEvidence(review);
   const notFound = audit.error instanceof ApiError && audit.error.status === 404;
 
   return (
@@ -184,11 +176,6 @@ function WhySection({ review, now }: { review: ReviewRequestResponse; now: numbe
         <span className="sr-only">Recorded reason: </span>
         {review.reason}
       </blockquote>
-      {evidence.kind === "evaluated" ? (
-        <div className="rounded-md border border-border px-3 py-2">
-          <TrajectorySummary evidence={evidence} />
-        </div>
-      ) : null}
       <div className="flex flex-col gap-2">
         <p className="font-mono text-[0.6875rem] tracking-wide text-muted-foreground uppercase">Decision path</p>
         {audit.isPending ? (

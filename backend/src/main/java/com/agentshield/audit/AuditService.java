@@ -22,7 +22,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -31,6 +33,9 @@ import java.util.UUID;
  */
 @Service
 public class AuditService {
+
+    /** Ids per query, well below the database's limit on parameters. */
+    private static final int LOOKUP_BATCH = 1_000;
 
     private final AuditRepository auditRepository;
 
@@ -227,6 +232,17 @@ public class AuditService {
     public AuditLog getByRequestId(UUID requestId) {
         return auditRepository.findByRequestId(requestId)
                 .orElseThrow(() -> new ResourceNotFoundException("Audit log not found for requestId " + requestId));
+    }
+
+    /** The evaluation rows of several requests by request id. Requests without a row are missing from the result. */
+    @Transactional(readOnly = true)
+    public Map<UUID, AuditLog> findByRequestIds(List<UUID> requestIds) {
+        Map<UUID, AuditLog> found = new HashMap<>();
+        for (int from = 0; from < requestIds.size(); from += LOOKUP_BATCH) {
+            auditRepository.findByRequestIdIn(requestIds.subList(from, Math.min(requestIds.size(), from + LOOKUP_BATCH)))
+                    .forEach(row -> found.put(row.getRequestId(), row));
+        }
+        return found;
     }
 
     /**

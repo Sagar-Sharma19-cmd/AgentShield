@@ -235,6 +235,9 @@ the trajectory assessment (unlike `EvaluationResponse`, where `riskScore` is Pol
 — see the Gateway response notes above). `trajectoryScore`, `trajectoryTier` and `trajectoryReason` are
 the trajectory signal on its own (added in V8). They are `null` when trajectory analysis did not run.
 A `null` means "not evaluated", not a score of 0.
+`policyScore`, `riskEngineScore` and `riskEngineAvailable` are the separate scores, read from the request's audit row for
+display. `riskScore` does not include the policy score, so it can be lower than `policyScore`; the console shows the
+highest of the three. They are `null` when there is no audit row, and the last two also for reviews before V14.
 
 **`argumentsPreview` (V17)** is returned by `GET /reviews/{id}` only, to signed-in operators and the admin key. Lists, the
 start/approve/reject responses, agent endpoints and audit rows never carry it. `null` means the review was created before V17.
@@ -316,6 +319,17 @@ written before V9 ("not recorded", not `NONE`). `TRAJECTORY` means trajectory ch
   "totalPages": 1
 }
 ```
+
+---
+
+### Alerts — requires admin API key or an ADMIN session
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/alerts` | State of each alert channel: masked recipient, last delivery, last error. Never a credential |
+| POST | `/alerts/{id}/test` | Sends a test through one channel (`telegram`, `email`). 200 with `delivered`, 409 off, 429 too soon |
+
+See [`docs/alerts.md`](alerts.md).
 
 ---
 

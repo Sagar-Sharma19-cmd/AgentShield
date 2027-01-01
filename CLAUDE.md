@@ -301,7 +301,7 @@ IMPLEMENTED:
   at HIGH/CRITICAL. Never produces DENY. Failures are logged and leave the decision unchanged.
 - Human review workflow (backend): `review_requests` created on REVIEW; start, approve and reject
   endpoints under `/api/v1/reviews` (admin key or operator session; approve/reject take `{reviewer, note}`; the reviewer
-  is the signed-in operator, or a typed name with the admin key; no notifications). Reviews expire after
+  is the signed-in operator, or a typed name with the admin key; the agent is not notified). Reviews expire after
   `agentshield.review.ttl-minutes` (default 30)
 - Review loop (B3): the owning agent (verified registered agent id) reads `GET /api/v1/gateway/reviews/{id}`
   and claims an approval once with `POST /api/v1/gateway/reviews/{id}/claim`, which returns the exact
@@ -348,6 +348,17 @@ ALSO IMPLEMENTED (branch `feature/review-clarity`, not yet on `main`):
   in the decoded text only
 - Injection redaction in tool output covers the rest of the sentence or line. Console labels output checks "Redacted" /
   "Withheld" (display only)
+
+ALSO IMPLEMENTED (branch `feature/alerts`, not yet on `main`):
+
+- Alerts (`docs/alerts.md`, package `alerts/`): Telegram and email behind one `AlertChannel` interface, for held reviews,
+  denials, withheld tool output and prompt injection redacted from output. Redacted, sent after commit, one worker per channel, flood limits. Setup:
+  `scripts/setup-alerts.sh telegram|email` writes `.env.alerts`. Console: Settings > Alerts (ADMIN). Tested with fake
+  servers only. No WhatsApp. Nothing can be approved from an alert
+- Review risk breakdown (display only): the review API adds `policyScore`, `riskEngineScore`, `riskEngineAvailable` from the
+  audit row; the console headline is the highest of policy, Risk Engine and session history and names its source
+- MCP proxy held, waiting and progress messages carry the gateway's reason (it names a finding, never its value)
+- Text in a bracket such as `[0-9hunterTr0ub4dor3x]` no longer passes as a regular expression in decoded text
 
 NOT IMPLEMENTED / INCOMPLETE:
 

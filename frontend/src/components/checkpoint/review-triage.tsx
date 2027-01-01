@@ -8,7 +8,7 @@ import { SectionError } from "@/components/dashboard/section-states";
 import { ExpiryCountdown } from "@/components/reviews/expiry-countdown";
 import { ReviewStatusBadge } from "@/components/reviews/review-status-badge";
 import { useNow } from "@/components/reviews/use-review-clock";
-import { RiskTierBadge } from "@/components/security/risk-tier-badge";
+import { ReviewRiskSummary } from "@/components/reviews/review-risk";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { openReviews, triageKey } from "@/lib/checkpoint/triage";
@@ -151,7 +151,7 @@ function TriageList({ reviews, hiddenCount }: { reviews: ReviewRequestResponse[]
                     {review.resource}
                   </span>
                 </p>
-                <RiskTierBadge tier={review.riskTier} />
+                <ReviewRiskSummary review={review} compact showScore={false} />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
                 <span className="flex min-w-0 items-center gap-3 text-muted-foreground">

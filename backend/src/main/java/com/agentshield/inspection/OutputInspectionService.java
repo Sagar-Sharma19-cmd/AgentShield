@@ -1,6 +1,7 @@
 package com.agentshield.inspection;
 
 import com.agentshield.agent.AgentRepository;
+import com.agentshield.alerts.AlertPublisher;
 import com.agentshield.audit.AuditService;
 import com.agentshield.dto.InspectOutputRequest;
 import com.agentshield.dto.InspectOutputResponse;
@@ -36,9 +37,12 @@ public class OutputInspectionService {
     private final AuditService auditService;
     private final AgentRepository agentRepository;
     private final Clock clock;
+    private final AlertPublisher alertPublisher;
 
     public OutputInspectionService(ContentInspector contentInspector, AuditService auditService,
-                                   AgentRepository agentRepository, Clock clock) {
+                                   AgentRepository agentRepository, Clock clock,
+                                   AlertPublisher alertPublisher) {
+        this.alertPublisher = alertPublisher;
         this.contentInspector = contentInspector;
         this.auditService = auditService;
         this.agentRepository = agentRepository;
@@ -61,10 +65,13 @@ public class OutputInspectionService {
 
         UUID requestId = UUID.randomUUID();
         Instant timestamp = clock.instant();
+        PolicyEvaluationResult decision = decisionFor(result);
         auditService.recordOutputInspection(requestId, caller.name(), caller.id(), request.sessionId(), request.tool(),
-                decisionFor(result), result.verdict() == null || result.verdict() == InspectionVerdict.CLEAN
+                decision, result.verdict() == null || result.verdict() == InspectionVerdict.CLEAN
                         ? EscalationSource.NONE : EscalationSource.INSPECTION,
                 result, timestamp);
+        alertPublisher.output(caller.name(), request.tool(), decision.getDecision(), scan.promptInjection(),
+                decision.getReason(), decision.getRiskScore(), timestamp);
         return new InspectOutputResponse(requestId, scan.verdict(), scan.findings(), scan.redactedContent());
     }
 

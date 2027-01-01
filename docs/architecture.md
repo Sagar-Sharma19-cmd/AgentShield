@@ -114,6 +114,9 @@ com.agentshield.audit       — AuditLog entity, AuditRepository (+ Specificatio
                               filtering), AuditLogSpecifications, AuditService,
                               AuditController (Audit Read API, Phase 4 — see
                               Audit Read API below)
+com.agentshield.alerts      — AlertPublisher (redacted event in the gateway transaction), AlertService (after
+                              commit, one ChannelWorker thread and queue per channel), AlertChannel with
+                              Telegram and email implementations, AlertController. See docs/alerts.md
 com.agentshield.model       — ActionType, DecisionType, ResourceSensitivity, ActionOutcome, RiskTier,
                               ReviewStatus, AgentStatus, ToolStatus, ToolType, AuthorizationResult enums
 com.agentshield.dto         — Request / response DTOs
@@ -357,7 +360,7 @@ Key properties:
 - **Trajectory analysis is also escalate-only.** It runs after the Risk Engine, only when the decision is not already DENY. It can change an ALLOW to REVIEW and nothing else. It never produces DENY and never downgrades a decision. See [Trajectory Analysis](#trajectory-analysis).
 - **Content inspection** runs after authorization and before policy. It inspects the resource string on every request (V13.1) and the `arguments` when they are sent; with no arguments and a clean resource the row records `CLEAN` and `[]`. It never lowers a decision. Findings are stored redacted (category, type, JSON path, preview such as `AKIA… (20 chars)`); raw argument values are never persisted, logged or returned. The decision token carries an `args` claim (SHA-256 of the canonical arguments), and redeem rejects different arguments. `POST /api/v1/gateway/inspect` scans tool output and returns it with each finding replaced by `[REDACTED:<TYPE>]`. Each detector can be switched off with `agentshield.inspection.<name>.enabled=false`, and the whole stage with `agentshield.inspection.enabled=false`. In tool output, an instruction-override phrase is redacted to the end of its sentence or line (at most 1,000 more characters, never past the end of a JSON string); what is detected and the verdict do not depend on this.
 - **JSON escapes** (`JsonEscapes`). Tool output, or a file an agent writes, is often JSON text, where the `n` of `\n` touches the next word and breaks a detector's word boundary. Every detector therefore scans the original text and, in addition, one decoded view per nesting level (at most 5; linear passes), which covers `\n`, `\r`, `\t`, `\uXXXX`, escaped quotes and escaped hidden characters. This applies to tool output, to every argument value and field name, and to the resource, with the same verdicts. The arguments that are sent, their hash and the decision token are unchanged. Hits are mapped back to whole escape sequences, so redacted JSON stays valid.
-- **Source code and regular expressions.** Decoding turns string literals into text, so two hits are ignored when they are seen *only* in a decoded view: a password or token whose value consists of placeholders, references or regular expression parts (`{settings.db_password}`, `${API_TOKEN}`, `[A-Za-z0-9_]{20`), and a bidirectional control inside a character class without readable text (`[\u202A-\u202E]`). The scan of the original text ignores nothing.
+- **Source code and regular expressions.** Decoding turns string literals into text, so two hits are ignored when they are seen *only* in a decoded view: a password or token whose value consists of placeholders, references or regular expression parts (`{settings.db_password}`, `${API_TOKEN}`, `[A-Za-z0-9_]{20`). A character class that holds a text (`[0-9hunterTr0ub4dor3x]`: many single letters and digits, or ones its ranges already cover) does not count as one, and a bidirectional control inside a character class without readable text (`[\u202A-\u202E]`). The scan of the original text ignores nothing.
 - **Resource secrets.** When inspection denies a request, every secret in the resource is redacted on the audit row, whatever the recorded findings say (they are capped at 50).
 - **Content preview (V17).** When the final decision is REVIEW, `ArgumentPreviewBuilder` stores a redacted copy of the arguments in `review_requests.arguments_preview`, so the approver can read what will be sent. It uses every inspection detector over keys and values, including detectors switched off for inspection, also looks through JSON escapes in a value, and redacts before it cuts (10,000 characters per value, 20,000 in total, 100 values; the hidden amount is recorded). A value containing a secret is replaced as a whole. Only `GET /api/v1/reviews/{id}` returns it, to signed-in operators and the admin key: never lists, agent endpoints, audit rows or logs. If it cannot be built, the review is still created with status `UNAVAILABLE`. Switch: `agentshield.review.content-preview.enabled` (env `AGENTSHIELD_REVIEW_CONTENT_PREVIEW_ENABLED`, default true). Text that no detector recognises is stored as it is.
 - **Authorization denials** are returned with `riskScore = 100` and recorded with `resourceSensitivity = CRITICAL` (fail-closed maximum). These values describe the authorization failure; the resource itself was not classified.
@@ -607,7 +610,8 @@ GatewayService: final decision (after DecisionEscalator)
   this is an operator action, not an agent action, so no new authentication mechanism was added.
 - **`EvaluationResponse.reviewRequestId`** is set only when the final decision is `REVIEW`;
   `null` for `ALLOW`/`DENY`. Additive, backward-compatible field.
-- **Out of scope for this workflow:** notifications, authenticated reviewer identity/RBAC (the
+- **Out of scope for this workflow:** notifications to the agent (reviewers can get alerts, see
+  `docs/alerts.md`), authenticated reviewer identity/RBAC (the
   reviewer name is typed by the operator; the single shared admin key is reused as-is), and any
   server-side re-invocation of the protected tool. The agent runs the tool itself after a claim.
 
@@ -836,8 +840,10 @@ GET /api/v1/audit?agentId=&decision=&authorizationResult=&from=&to=&page=&size=
   the sentence or line holding a detected phrase is redacted, not instructions in the next one.
   Audit rows written before V13, and V13 rows without arguments written before V13.1, have NULL inspection
   columns and show "Not recorded".
-- The human review workflow has no notifications (agents poll `GET /api/v1/gateway/reviews/{id}`), and
-  no authenticated reviewer identity or RBAC: `reviewer` is a name the operator types while using the
+- Alerts to Telegram and email ([`docs/alerts.md`](alerts.md)) are best effort and kept in memory: they can be late,
+  lost in a crash, or sent twice. Agents are not notified of a review decision; they poll
+  `GET /api/v1/gateway/reviews/{id}`.
+- The human review workflow has no authenticated reviewer identity or RBAC: `reviewer` is a name the operator types while using the
   single shared admin key. Decisions and claims are stored on the review row but are not written to an
   admin audit trail. The TTL is one global setting. An approval lets the agent run the approved operation
   once; AgentShield does not see or verify the tool call itself. See [Human Review Workflow](#human-review-workflow).

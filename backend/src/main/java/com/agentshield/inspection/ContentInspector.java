@@ -103,13 +103,13 @@ public class ContentInspector {
      */
     public TextInspection inspectText(String content, String location) {
         if (!enabled || content == null || content.isEmpty()) {
-            return new TextInspection(InspectionVerdict.CLEAN, List.of(), 0, content);
+            return new TextInspection(InspectionVerdict.CLEAN, List.of(), 0, content, false);
         }
         Collector collector = new Collector();
         List<JsonEscapes> views = JsonEscapes.views(content);
         List<Detection> spans = collector.scan(content, null, location, views);
         return new TextInspection(collector.verdict, collector.findings, collector.total,
-                redact(content, keepEscapesWhole(content, InjectionSpans.widen(content, spans), views)));
+                redact(content, keepEscapesWhole(content, InjectionSpans.widen(content, spans), views)), collector.promptInjection);
     }
 
     /**
@@ -285,6 +285,7 @@ public class ContentInspector {
         private final List<Finding> findings = new ArrayList<>();
         private InspectionVerdict verdict = InspectionVerdict.CLEAN;
         private int total;
+        private boolean promptInjection;
 
         /** Runs every detector over one string, as it is and with its JSON escapes decoded, and records its findings at {@code location}. */
         List<Detection> scan(String text, String key, String location) {
@@ -314,6 +315,7 @@ public class ContentInspector {
             }
             for (Match match : views.isEmpty() ? matches : withoutRepeats(matches)) {
                 total++;
+                promptInjection |= match.category() == FindingCategory.PROMPT_INJECTION;
                 verdict = verdict.max(match.category().verdict());
                 if (findings.size() < MAX_FINDINGS) {
                     String type = match.span().type();
