@@ -7,7 +7,14 @@ import type { NextConfig } from "next";
  */
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8081";
 
+/**
+ * "standalone" is set only by frontend/Dockerfile. `next start` does not support standalone output, so local
+ * `npm run build` and `npm start` keep the default output.
+ */
+const output = process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined;
+
 const nextConfig: NextConfig = {
+  output,
   experimental: {
     agentUpgrade: "security",
   },

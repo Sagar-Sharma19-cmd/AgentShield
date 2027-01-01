@@ -1,15 +1,14 @@
 # ============================================================
-# AgentShield — Docker Compose
+# AgentShield — Docker Compose (local full stack)
 #
-# This file defines the local multi-service development
-# environment. Services are added incrementally as each
-# component is implemented.
+#   scripts/init-env.sh           creates .env with random secrets (once)
+#   docker compose up --build     starts postgres, risk-engine, backend and frontend
 #
-# Current status:
-#   - postgres   : configured (ready to use)
-#   - backend    : implemented, Dockerfile exists; service not enabled here yet
-#   - risk-engine: implemented, Dockerfile exists; service not enabled here yet
-#   - frontend   : implemented; Dockerfile and service not added yet
+# - Required secrets come from .env. Compose stops with a message naming the variable when one is missing or empty.
+# - Every published port is bound to 127.0.0.1, so nothing is reachable from other machines.
+# - Inside the network, services use postgres:5432, risk-engine:8000 and backend:8081. Localhost values in .env
+#   (SPRING_DATASOURCE_URL, RISK_ENGINE_URL) are only for running the backend with Maven and are not used here.
+# - `docker compose down` keeps the database. `docker compose down -v` DELETES it.
 # ============================================================
 
 services:
@@ -24,67 +23,102 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-agentshield}
       POSTGRES_USER: ${POSTGRES_USER:-agentshield_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh to create .env, or set it there}
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agentshield_user}" ]
+      # Over TCP: while a new volume is initialised, PostgreSQL answers only on its Unix socket and then restarts.
+      test: [ "CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\"" ]
       interval: 10s
       timeout: 5s
       retries: 5
-  # ----------------------------------------------------------
-  # Backend — Spring Boot Security Gateway
-  # Uncomment when backend/Dockerfile is ready
-  # ----------------------------------------------------------
-  # backend:
-  #   build:
-  #     context: ./backend
-  #     dockerfile: Dockerfile
-  #   container_name: agentshield-backend
-  #   restart: unless-stopped
-  #   ports:
-  #     - "8081:8081"
-  #   environment:
-  #     SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-agentshield}
-  #     SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-agentshield_user}
-  #     SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
-  #     RISK_ENGINE_URL: http://risk-engine:8000
-  #     AGENTSHIELD_API_KEY_PEPPER: ${AGENTSHIELD_API_KEY_PEPPER:?set in .env}
-  #     AGENTSHIELD_ADMIN_API_KEY: ${AGENTSHIELD_ADMIN_API_KEY:?set in .env}
-  #     AGENTSHIELD_DECISION_TOKEN_SECRET: ${AGENTSHIELD_DECISION_TOKEN_SECRET:?set in .env}
-  #   depends_on:
-  #     postgres:
-  #       condition: service_healthy
+      start_period: 30s
 
   # ----------------------------------------------------------
   # Risk Engine — Python FastAPI
-  # Uncomment when risk-engine/Dockerfile is ready
   # ----------------------------------------------------------
-  # risk-engine:
-  #   build:
-  #     context: ./risk-engine
-  #     dockerfile: Dockerfile
-  #   container_name: agentshield-risk-engine
-  #   restart: unless-stopped
-  #   ports:
-  #     - "8000:8000"
+  risk-engine:
+    build:
+      context: ./risk-engine
+    container_name: agentshield-risk-engine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      # The slim Python image has no curl.
+      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   # ----------------------------------------------------------
-  # Frontend — Next.js Dashboard
-  # Uncomment when frontend/Dockerfile is ready
+  # Backend — Spring Boot Security Gateway
   # ----------------------------------------------------------
-  # frontend:
-  #   build:
-  #     context: ./frontend
-  #     dockerfile: Dockerfile
-  #   container_name: agentshield-frontend
-  #   restart: unless-stopped
-  #   ports:
-  #     - "3000:3000"
-  #   environment:
-  #     BACKEND_URL: http://backend:8081
+  backend:
+    build:
+      context: ./backend
+    container_name: agentshield-backend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:8081"
+    environment:
+      SERVER_PORT: "8081"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-agentshield}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-agentshield_user}
+      # Deliberately POSTGRES_PASSWORD, so the two services can never disagree here.
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh to create .env, or set it there}
+      RISK_ENGINE_URL: http://risk-engine:8000
+      AGENTSHIELD_API_KEY_PEPPER: ${AGENTSHIELD_API_KEY_PEPPER:?run scripts/init-env.sh to create .env, or set it there}
+      AGENTSHIELD_ADMIN_API_KEY: ${AGENTSHIELD_ADMIN_API_KEY:?run scripts/init-env.sh to create .env, or set it there}
+      AGENTSHIELD_DECISION_TOKEN_SECRET: ${AGENTSHIELD_DECISION_TOKEN_SECRET:?run scripts/init-env.sh to create .env, or set it there}
+      # The browser uses http://localhost:3000, but the Next.js proxy forwards to http://backend:8081, so the backend sees
+      # the non-loopback host "backend" over plain HTTP and would refuse setup and sign-in (400). Allowed here only
+      # because that hop stays inside this Docker network and every published port is bound to 127.0.0.1.
+      # Remove this if you publish a port on another interface; use HTTPS there. The application default stays false.
+      AGENTSHIELD_SESSION_ALLOW_PLAIN_HTTP: "true"
+      # Optional settings. No value here: each is passed on only when it is set, otherwise the application default applies.
+      AGENTSHIELD_TRAJECTORY_ENABLED:
+      AGENTSHIELD_INSPECTION_ENABLED:
+      AGENTSHIELD_REVIEW_TTL_MINUTES:
+      AGENTSHIELD_DECISION_TOKEN_TTL_SECONDS:
+    depends_on:
+      postgres:
+        condition: service_healthy
+      risk-engine:
+        condition: service_healthy
+    healthcheck:
+      # Includes the database check. -f turns an unhealthy 503 into a failure.
+      test: [ "CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8081/actuator/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+
+  # ----------------------------------------------------------
+  # Frontend — Next.js operator console
+  # ----------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Fixed at build time (next.config.ts rewrites). After changing it: docker compose build frontend
+        BACKEND_URL: http://backend:8081
+    container_name: agentshield-frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
 volumes:
   postgres_data:
