@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { Check, CircleDashed, CircleHelp, Minus, ShieldAlert } from "lucide-react";
 import { GateIcon } from "@/components/checkpoint/gate-mark";
 import { DecisionIcon } from "@/components/checkpoint/decision-mark";
 import { decisionPath, STEP_STATUS_LABELS, type PathInput, type ReviewOutcome, type StepStatus } from "@/lib/activity/decision-path";
 import { GATE_LABELS } from "@/lib/checkpoint/gates";
+import { ruleHref } from "@/lib/policies/model";
 import { cn } from "@/lib/utils";
 import type { DecisionType } from "@/types/api";
 
@@ -23,6 +25,22 @@ function StatusIcon({ status, decision }: { status: StepStatus; decision: Decisi
     case "not-reached":
       return <CircleDashed aria-hidden="true" className="size-4 text-muted-foreground/70" />;
   }
+}
+
+/** Link to the policy rule that gave the policy decision (V15). Nothing when the policy did not decide. */
+function DecidingRule({ version, ruleId }: { version?: number | null; ruleId?: string | null }) {
+  if (version == null || ruleId == null) return null;
+  return (
+    <p className="text-xs leading-relaxed">
+      <Link
+        href={ruleHref(version, ruleId)}
+        className="rounded-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {ruleId === "default" ? "Default decision (no rule matched)" : <>Rule <span className="font-mono break-all">{ruleId}</span></>}
+        {version === 0 ? " in the fail-safe default policy" : ` in policy version ${version}`}
+      </Link>
+    </p>
+  );
 }
 
 /**
@@ -79,6 +97,7 @@ export function DecisionPath({ event, reviewOutcome }: { event: PathInput; revie
               ) : (
                 <p className={cn("text-xs leading-relaxed", decided ? "text-foreground" : "text-muted-foreground")}>{step.note}</p>
               )}
+              {step.gate === "POLICY" ? <DecidingRule version={event.policyVersion} ruleId={event.policyRuleId} /> : null}
               {step.detail ? (
                 <div className="mt-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm leading-relaxed">
                   <span className="sr-only">

@@ -37,6 +37,7 @@ describe("navigation groups", () => {
       Reviews: "respond",
       Agents: "configure",
       Tools: "configure",
+      Policies: "configure",
       Pipelines: "demo",
     });
   });
@@ -57,7 +58,7 @@ describe("navSections", () => {
     expect(navSections().map((section) => [section.label, section.items.map((item) => item.label)])).toEqual([
       ["Monitor", ["Overview", "Activity"]],
       ["Respond", ["Reviews"]],
-      ["Configure", ["Agents", "Tools"]],
+      ["Configure", ["Agents", "Tools", "Policies"]],
       ["Demo", ["Pipelines"]],
     ]);
   });

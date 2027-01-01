@@ -306,7 +306,7 @@ IMPLEMENTED:
 - Review loop (B3): the owning agent (verified registered agent id) reads `GET /api/v1/gateway/reviews/{id}`
   and claims an approval once with `POST /api/v1/gateway/reviews/{id}/claim`, which returns the exact
   approved tool/action/resource. Simulator `--wait-for-review` polls, claims and fails closed otherwise
-- Flyway migrations V1–V17 (V7–V9 are the trajectory migrations; V10 is the human-review loop; V11 is `review_requests.escalated_by`; V12 decision redemptions; V13 content inspection; V14 the Risk Engine result and approval-claim link on `audit_logs`; V15 policies as code; V16 operators and the admin audit log; V17 `review_requests.arguments_preview`, on branch `feature/review-clarity`). V18 is reserved for the ML risk model and V19–V21 for M3.4; none of those is written
+- Flyway migrations V1–V18 (V7–V9 are the trajectory migrations; V10 is the human-review loop; V11 is `review_requests.escalated_by`; V12 decision redemptions; V13 content inspection; V14 the Risk Engine result and approval-claim link on `audit_logs`; V15 policies as code; V16 operators and the admin audit log; V17 `review_requests.arguments_preview`; V18 operator identity on policy versions and activations, on branch `feature/policies-page`). V19 is reserved for the ML risk model and V20–V22 for M3.4; none of those is written
 - PostgreSQL persistence
 - Backend unit tests
 - Backend integration tests
@@ -337,7 +337,7 @@ ALSO IMPLEMENTED (on `main` since 5 Nov 2026):
 - P1 policies as code (`docs/policies.md`, V15): the PolicyEngine rules are versioned YAML in `policy_versions`
   (seed version 1 = the original Java rules, golden parity test). Admin API `/api/v1/policies` (drafts, dry-run test,
   activate, rollback, no restart), guard-rail invariants that block activation, atomic snapshot swap, fail-safe
-  bundled default at startup, `audit_logs.policy_version` / `policy_rule_id`. No console UI for policies yet
+  bundled default at startup, `audit_logs.policy_version` / `policy_rule_id`
 
 ALSO IMPLEMENTED (branch `feature/review-clarity`, not yet on `main`):
 
@@ -359,6 +359,18 @@ ALSO IMPLEMENTED (branch `feature/alerts`, not yet on `main`):
   audit row; the console headline is the highest of policy, Risk Engine and session history and names its source
 - MCP proxy held, waiting and progress messages carry the gateway's reason (it names a finding, never its value)
 - Text in a bracket such as `[0-9hunterTr0ub4dor3x]` no longer passes as a regular expression in decoded text
+
+ALSO IMPLEMENTED (branch `feature/policies-page`, not yet on `main`):
+
+- Policies page in the console (`docs/policies.md`): overview, rules, YAML editor with server validation, Add rule form, test,
+  compare, activate, roll back. Viewer and Reviewer read only. Activity and reviews link to the deciding rule
+- Policy identity (V18): name and operator id come from the session; with the admin key the typed label is kept, without an id
+- Stale protection: edit, activate and rollback send the expected sha256 / updatedAt / versions, 409 on mismatch. Required with
+  a session, optional with the admin key
+- Four-eyes rule (`agentshield.policy.four-eyes.enabled`, default false): creator and last editor cannot activate, nor can the
+  admin key. Rollback is never restricted. It compares accounts, not people
+- Policy drafts, edits, activations and rollbacks are in the admin log, without the YAML
+- "Never used" rule marks and the automatic check before activation are partial checks, not proofs
 
 NOT IMPLEMENTED / INCOMPLETE:
 

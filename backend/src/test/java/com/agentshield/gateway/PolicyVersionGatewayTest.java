@@ -1,8 +1,11 @@
 package com.agentshield.gateway;
 
 import com.agentshield.audit.AuditLog;
+import com.agentshield.auth.OperatorTestSupport;
 import com.agentshield.model.DecisionType;
 import com.agentshield.model.RiskTier;
+import com.agentshield.operator.OperatorRepository;
+import com.agentshield.operator.OperatorRole;
 import com.agentshield.policy.BundledPolicy;
 import com.agentshield.policy.PolicyDatabaseReset;
 import com.agentshield.policy.PolicyService;
@@ -17,12 +20,15 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.agentshield.auth.OperatorTestSupport.xsrf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -46,6 +52,11 @@ class PolicyVersionGatewayTest extends AbstractTrajectoryGatewayTest {
     private JdbcTemplate jdbc;
     @Autowired
     private PolicyService policyService;
+
+    @Autowired
+    private OperatorRepository operatorRepository;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @Value("${agentshield.security.admin-api-key}")
     private String adminApiKey;
@@ -153,5 +164,47 @@ class PolicyVersionGatewayTest extends AbstractTrajectoryGatewayTest {
         AuditLog other = audit(session, "filesystem", "WRITE", "src/App.java");
         assertEquals(version, other.getPolicyVersion());
         assertEquals("allow-write", other.getPolicyRuleId());
+    }
+
+    @Test
+    @DisplayName("A REVIEW request is DENY after a signed-in admin activates a stricter policy, without a restart")
+    void reviewBecomesDeny() throws Exception {
+        operatorRepository.deleteAll();
+        OperatorTestSupport support = new OperatorTestSupport(mockMvc, operatorRepository, passwordEncoder);
+        support.create("policy-admin@example.test", "Policy Admin", OperatorRole.ADMIN);
+        MockHttpSession admin = support.login("policy-admin@example.test");
+
+        AuditLog before = audit("p1-" + UUID.randomUUID(), "filesystem", "DELETE", "dev/tmp.txt");
+        assertEquals(DecisionType.REVIEW, before.getDecision());
+        assertEquals("review-delete", before.getPolicyRuleId());
+
+        String yaml = BundledPolicy.yaml().replace("rules:\n", """
+                rules:
+                  - id: deny-all-deletes
+                    description: Nothing is deleted this week.
+                    match:
+                      actions: [DELETE]
+                    decision: DENY
+                    riskScore: 92
+                    resourceSensitivity: CRITICAL
+                    reason: Deletes are switched off.
+                """);
+        String created = mockMvc.perform(post("/api/v1/policies").session(admin).with(xsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of("yaml", yaml))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int version = objectMapper.readTree(created).get("version").asInt();
+        // A draft alone changes nothing.
+        assertEquals(DecisionType.REVIEW, audit("p1-" + UUID.randomUUID(), "filesystem", "DELETE", "dev/tmp.txt").getDecision());
+
+        mockMvc.perform(post("/api/v1/policies/" + version + "/activate").session(admin).with(xsrf())
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of(
+                                "expectedSha256", objectMapper.readTree(created).get("sha256").asText(), "expectedActiveVersion", 1))))
+                .andExpect(status().isOk());
+
+        AuditLog after = audit("p1-" + UUID.randomUUID(), "filesystem", "DELETE", "dev/tmp.txt");
+        assertEquals(DecisionType.DENY, after.getDecision());
+        assertEquals(version, after.getPolicyVersion());
+        assertEquals("deny-all-deletes", after.getPolicyRuleId());
+        operatorRepository.deleteAll();
     }
 }

@@ -12,7 +12,10 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** One activation or rollback (V15). {@code fromVersion} is null only for the seed activation. */
+/**
+ * One activation or rollback (V15). {@code fromVersion} is null only for the seed activation. {@code activatedByOperatorId}
+ * (V18) is null when the admin key was used and on rows written before V18.
+ */
 @Entity
 @Table(name = "policy_activations")
 public class PolicyActivation {
@@ -37,14 +40,18 @@ public class PolicyActivation {
     @Column(nullable = false, length = 10)
     private ActivationKind kind;
 
+    @Column(name = "activated_by_operator_id", updatable = false)
+    private UUID activatedByOperatorId;
+
     protected PolicyActivation() {
     }
 
-    public PolicyActivation(Integer fromVersion, int toVersion, String activatedBy, Instant activatedAt,
+    public PolicyActivation(Integer fromVersion, int toVersion, PolicyActor activatedBy, Instant activatedAt,
                             ActivationKind kind) {
         this.fromVersion = fromVersion;
         this.toVersion = toVersion;
-        this.activatedBy = activatedBy;
+        this.activatedBy = activatedBy.label();
+        this.activatedByOperatorId = activatedBy.operatorId();
         this.activatedAt = activatedAt;
         this.kind = kind;
     }
@@ -67,6 +74,10 @@ public class PolicyActivation {
 
     public Instant getActivatedAt() {
         return activatedAt;
+    }
+
+    public UUID getActivatedByOperatorId() {
+        return activatedByOperatorId;
     }
 
     public ActivationKind getKind() {

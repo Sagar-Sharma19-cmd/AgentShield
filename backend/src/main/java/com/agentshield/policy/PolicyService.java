@@ -1,10 +1,14 @@
 package com.agentshield.policy;
 
+import com.agentshield.dto.PolicyActivationEntry;
 import com.agentshield.dto.PolicyActivationResponse;
+import com.agentshield.dto.PolicyStateResponse;
 import com.agentshield.dto.PolicyTestResponse;
 import com.agentshield.dto.PolicyTestSample;
+import com.agentshield.dto.PolicyValidateResponse;
 import com.agentshield.dto.PolicyVersionResponse;
 import com.agentshield.exception.ConflictException;
+import com.agentshield.exception.ForbiddenException;
 import com.agentshield.exception.ResourceNotFoundException;
 import com.agentshield.inspection.ArgumentLimits;
 import com.agentshield.inspection.ContentInspector;
@@ -12,12 +16,14 @@ import com.agentshield.inspection.InspectionResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -32,6 +38,10 @@ import java.util.concurrent.locks.ReentrantLock;
  * enforced. Exactly one ACTIVE version is enforced here (H2 has no partial index) and, on PostgreSQL, also by a
  * partial unique index (V15).
  *
+ * Nobody overwrites a change they have not seen: editing, activating and rolling back take what the caller saw (sha256,
+ * version in force, rollback target) and answer 409 when it no longer holds. The checks run under the same lock and
+ * row lock as the write. A null expectation is not checked; the controller requires them for signed-in operators.
+ *
  * Limitation: the snapshot lives in this JVM. With several backend instances, the others keep their snapshot until
  * they restart (they then load the ACTIVE version from the database).
  */
@@ -39,26 +49,28 @@ import java.util.concurrent.locks.ReentrantLock;
 public class PolicyService implements SmartInitializingSingleton {
 
     private static final Logger log = LoggerFactory.getLogger(PolicyService.class);
-    static final String DEFAULT_CREATED_BY = "admin";
     public static final int MAX_TEST_SAMPLES = 50;
+    public static final int MAX_HISTORY = 200;
 
     private final PolicyVersionRepository versions;
     private final PolicyActivationRepository activations;
     private final PolicyEngine engine;
     private final ContentInspector contentInspector;
     private final ArgumentLimits argumentLimits;
+    private final PolicyFourEyes fourEyes;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final ReentrantLock writeLock = new ReentrantLock();
 
     public PolicyService(PolicyVersionRepository versions, PolicyActivationRepository activations, PolicyEngine engine,
-                         ContentInspector contentInspector, ArgumentLimits argumentLimits,
+                         ContentInspector contentInspector, ArgumentLimits argumentLimits, PolicyFourEyes fourEyes,
                          PlatformTransactionManager transactionManager, Clock clock) {
         this.versions = versions;
         this.activations = activations;
         this.engine = engine;
         this.contentInspector = contentInspector;
         this.argumentLimits = argumentLimits;
+        this.fourEyes = fourEyes;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -132,49 +144,116 @@ public class PolicyService implements SmartInitializingSingleton {
                 .toList();
     }
 
-    public PolicyVersionResponse get(int version) {
+    /** One version with its text and parsed rules. Version 0 is the bundled default, whether or not it is in force. */
+    public PolicyVersionResponse get(int version, PolicyActor viewer) {
+        if (version == BundledPolicy.VERSION) {
+            return bundled(engine.activePolicy().version() == BundledPolicy.VERSION);
+        }
         PolicyVersion found = find(version);
-        return PolicyVersionResponse.full(found, isInForce(found, engine.activePolicy()));
+        return full(found, isInForce(found, engine.activePolicy()), viewer);
+    }
+
+    /** What is in force, what a rollback would restore, and whether the four-eyes rule is on. */
+    public PolicyStateResponse state() {
+        CompiledPolicy inForce = engine.activePolicy();
+        List<PolicyVersion> active = versions.findByStatus(PolicyStatus.ACTIVE);
+        Integer rollbackVersion = active.size() == 1 ? rollbackTarget(active.get(0).getVersion()) : null;
+        return new PolicyStateResponse(inForce.version(), inForce.sha256(), inForce.version() == BundledPolicy.VERSION,
+                rollbackVersion, fourEyes.enabled());
+    }
+
+    /** Activations and rollbacks, newest first. */
+    public List<PolicyActivationEntry> history(int limit) {
+        return activations.findAllByOrderByActivatedAtDesc(PageRequest.of(0, limit)).stream()
+                .map(PolicyActivationEntry::from).toList();
+    }
+
+    /** Parses {@code yaml} with the same rules as a draft and checks the invariants. Stores nothing. */
+    public PolicyValidateResponse validate(String yaml) {
+        try {
+            CompiledPolicy compiled = PolicyParser.parse(yaml, 1);
+            return new PolicyValidateResponse(true, List.of(), PolicyRuleView.from(compiled),
+                    PolicyRuleView.from(compiled.defaultRule()), PolicyInvariants.check(compiled));
+        } catch (PolicyValidationException e) {
+            return new PolicyValidateResponse(false, e.errors(), List.of(), null, List.of());
+        }
     }
 
     /**
      * The policy the gateway enforces right now: the ACTIVE version, or, when startup had to fall back, the bundled
      * default as version 0 (status ACTIVE, created by "bundled").
      */
-    public PolicyVersionResponse inForce() {
+    public PolicyVersionResponse inForce(PolicyActor viewer) {
         CompiledPolicy inForce = engine.activePolicy();
         if (inForce.version() == BundledPolicy.VERSION) {
-            return new PolicyVersionResponse(BundledPolicy.VERSION, PolicyStatus.ACTIVE, inForce.sha256(),
-                    "Bundled fail-safe default: the database had no valid ACTIVE policy at startup.", "bundled",
-                    null, null, null, true, BundledPolicy.yaml());
+            return bundled(true);
         }
         PolicyVersion version = find(inForce.version());
-        return PolicyVersionResponse.full(version, isInForce(version, inForce));
+        return full(version, isInForce(version, inForce), viewer);
+    }
+
+    private static PolicyVersionResponse bundled(boolean inForce) {
+        CompiledPolicy policy = BundledPolicy.load();
+        return new PolicyVersionResponse(BundledPolicy.VERSION, inForce ? PolicyStatus.ACTIVE : PolicyStatus.ARCHIVED,
+                policy.sha256(), inForce ? "Bundled fail-safe default: the database had no valid ACTIVE policy at startup."
+                : "Bundled fail-safe default. It is not in force.", "bundled",
+                null, null, null, inForce, BundledPolicy.yaml(), null, null, null, null, PolicyRuleView.from(policy),
+                PolicyRuleView.from(policy.defaultRule()), null);
+    }
+
+    private PolicyVersionResponse full(PolicyVersion version, boolean inForce, PolicyActor viewer) {
+        List<PolicyRuleView> rules = null;
+        PolicyRuleView defaultRule = null;
+        try {
+            CompiledPolicy compiled = PolicyParser.parse(version.getYaml(), version.getVersion());
+            rules = PolicyRuleView.from(compiled);
+            defaultRule = PolicyRuleView.from(compiled.defaultRule());
+        } catch (PolicyValidationException e) {
+            // Only possible if the row was changed outside the API. The text is still returned so it can be looked at.
+            log.warn("Stored policy version {} does not parse.", version.getVersion());
+        }
+        return PolicyVersionResponse.full(version, inForce, rules, defaultRule, fourEyes.blockedReason(version, viewer));
     }
 
     // ------------------------------------------------------------------ drafts
 
-    public PolicyVersionResponse createDraft(String yaml, String note, String createdBy) {
+    public PolicyVersionResponse createDraft(String yaml, String note, PolicyActor createdBy) {
         PolicyParser.parse(yaml, 1); // validation only: 422 with every error before anything is stored
-        String label = createdBy == null || createdBy.isBlank() ? DEFAULT_CREATED_BY : label(createdBy);
+        PolicyActor author = clean(createdBy);
         return locked(() -> transactions.execute(status -> {
             int next = versions.maxVersion() + 1;
             PolicyVersion draft = versions.save(new PolicyVersion(next, yaml, PolicyParser.sha256(yaml),
-                    blankToNull(note), label, clock.instant()));
-            return PolicyVersionResponse.full(draft, false);
+                    blankToNull(note), author, now()));
+            return full(draft, false, author);
         }));
     }
 
-    public PolicyVersionResponse updateDraft(int version, String yaml, String note) {
+    /** A draft after an edit, and the hash it had before (for the admin log). */
+    public record DraftEdit(PolicyVersionResponse draft, String previousSha256) {
+    }
+
+    /**
+     * Replaces a DRAFT's text and note. Refused (409) when the draft is not the one the editor started from: its sha256
+     * or its updatedAt (which a change of the note alone also moves) differs.
+     */
+    public DraftEdit updateDraft(int version, String yaml, String note, PolicyActor editedBy, String expectedSha256,
+                                 Instant expectedUpdatedAt) {
         PolicyParser.parse(yaml, version);
+        PolicyActor editor = clean(editedBy);
         return locked(() -> transactions.execute(status -> {
             PolicyVersion draft = versions.lockByVersion(version).orElseThrow(() -> notFound(version));
             if (draft.getStatus() != PolicyStatus.DRAFT) {
                 throw new ConflictException("Policy version " + version + " is " + draft.getStatus()
                         + " and cannot be edited. Only a DRAFT can be changed; create a new version instead.");
             }
-            draft.editDraft(yaml, PolicyParser.sha256(yaml), blankToNull(note), clock.instant());
-            return PolicyVersionResponse.full(versions.save(draft), false);
+            String previousSha256 = draft.getSha256();
+            if ((expectedSha256 != null && !expectedSha256.equals(previousSha256))
+                    || (expectedUpdatedAt != null && !expectedUpdatedAt.equals(draft.getUpdatedAt()))) {
+                throw new ConflictException("Draft " + version + " was changed by " + lastChangedBy(draft)
+                        + " after you opened it. Nothing was saved. Load the current draft and apply your change again.");
+            }
+            draft.editDraft(yaml, PolicyParser.sha256(yaml), blankToNull(note), editor, now());
+            return new DraftEdit(full(versions.save(draft), false, editor), previousSha256);
         }));
     }
 
@@ -199,58 +278,90 @@ public class PolicyService implements SmartInitializingSingleton {
                     proposed.getResourceSensitivity(), proposed.getReason(),
                     current.getDecision(), current.getRuleId(), current.getRiskScore(),
                     sameOutcome(proposed, current) ? "SAME" : "CHANGED",
-                    inspection.verdict(), inspection.inspected() ? inspection.findings() : null));
+                    inspection.verdict(), inspection.inspected() ? inspection.findings() : null,
+                    current.getResourceSensitivity(), current.getReason()));
         }
         List<PolicyInvariants.Result> invariants = PolicyInvariants.check(candidate);
         return new PolicyTestResponse(version, inForce.version(), results, PolicyInvariants.allPassed(invariants),
-                invariants);
+                invariants, candidate.sha256());
     }
 
     // ------------------------------------------------------------------ activation
 
-    /** Makes {@code version} (DRAFT or ARCHIVED) the ACTIVE one. Refused (422) if it breaks an invariant. */
-    public PolicyActivationResponse activate(int version, String activatedBy) {
-        return switchActive(() -> version, activatedBy, ActivationKind.ACTIVATE);
+    /**
+     * Makes {@code version} (DRAFT or ARCHIVED) the ACTIVE one. Refused (422) if it breaks an invariant, (409) if its
+     * text or the version in force is not what the caller saw, and (403) by the four-eyes rule when that is on.
+     */
+    public PolicyActivationResponse activate(int version, PolicyActor activatedBy, String expectedSha256,
+                                             Integer expectedActiveVersion) {
+        return switchActive(() -> version, activatedBy, ActivationKind.ACTIVATE, expectedSha256, expectedActiveVersion);
     }
 
     /**
      * Re-activates the version that was ACTIVE before the current one (the from_version of the activation that made
      * the current version ACTIVE). Rolling back twice therefore returns to where you started. Refused (409) when
-     * there is no previous version, and (422) if that version breaks an invariant.
+     * there is no previous version or when the version in force or the version to restore is not what the caller saw,
+     * and (422) if that version breaks an invariant. The four-eyes rule does not apply, so one admin can always undo.
      */
-    public PolicyActivationResponse rollback(String activatedBy) {
+    public PolicyActivationResponse rollback(PolicyActor activatedBy, Integer expectedActiveVersion,
+                                             Integer expectedTargetVersion) {
         return switchActive(() -> {
             PolicyVersion current = currentActive();
-            PolicyActivation latest = activations.findFirstByToVersionOrderByActivatedAtDesc(current.getVersion())
-                    .orElse(null);
-            if (latest == null || latest.getFromVersion() == null) {
+            Integer target = rollbackTarget(current.getVersion());
+            if (target == null) {
                 throw new ConflictException("Policy version " + current.getVersion()
                         + " has no previous version to roll back to.");
             }
-            return latest.getFromVersion();
-        }, activatedBy, ActivationKind.ROLLBACK);
+            if (expectedTargetVersion != null && !expectedTargetVersion.equals(target)) {
+                throw new ConflictException("A rollback would now restore version " + target + ", not version "
+                        + expectedTargetVersion + ". Nothing was changed. Reload and check again.");
+            }
+            return target;
+        }, activatedBy, ActivationKind.ROLLBACK, null, expectedActiveVersion);
+    }
+
+    /** The version that was ACTIVE before {@code activeVersion} last became ACTIVE, or null. */
+    private Integer rollbackTarget(int activeVersion) {
+        return activations.findFirstByToVersionOrderByActivatedAtDesc(activeVersion)
+                .map(PolicyActivation::getFromVersion).orElse(null);
     }
 
     private interface TargetVersion {
         int resolve();
     }
 
-    private PolicyActivationResponse switchActive(TargetVersion target, String activatedBy, ActivationKind kind) {
-        String label = label(activatedBy);
+    private PolicyActivationResponse switchActive(TargetVersion target, PolicyActor activatedBy, ActivationKind kind,
+                                                  String expectedSha256, Integer expectedActiveVersion) {
+        PolicyActor actor = clean(activatedBy);
         return locked(() -> {
             Activation done = transactions.execute(status -> {
+                requireActiveVersion(expectedActiveVersion);
                 int version = target.resolve();
                 PolicyVersion next = versions.lockByVersion(version).orElseThrow(() -> notFound(version));
                 if (next.getStatus() == PolicyStatus.ACTIVE) {
                     throw new ConflictException("Policy version " + version + " is already ACTIVE.");
                 }
+                if (kind == ActivationKind.ACTIVATE) {
+                    String blocked = fourEyes.blockedReason(next, actor);
+                    if (blocked != null) {
+                        throw new ForbiddenException(blocked);
+                    }
+                }
                 CompiledPolicy compiled = PolicyParser.parse(next.getYaml(), version);
+                if (!compiled.sha256().equals(next.getSha256())) {
+                    throw new ConflictException("Policy version " + version
+                            + " does not match its stored sha256: it was changed outside the API. Nothing was changed.");
+                }
+                if (expectedSha256 != null && !expectedSha256.equals(compiled.sha256())) {
+                    throw new ConflictException("Policy version " + version + " was changed by " + lastChangedBy(next)
+                            + " after you reviewed it. Nothing was activated. Review the current text and try again.");
+                }
                 List<PolicyInvariants.Result> invariants = PolicyInvariants.check(compiled);
                 if (!PolicyInvariants.allPassed(invariants)) {
                     throw new PolicyInvariantViolationException(version, invariants);
                 }
 
-                Instant now = clock.instant();
+                Instant now = now();
                 Integer previous = null;
                 // Archive first and flush, so the one-ACTIVE index never sees two ACTIVE rows mid-transaction.
                 for (PolicyVersion active : versions.findByStatus(PolicyStatus.ACTIVE)) {
@@ -263,15 +374,15 @@ public class PolicyService implements SmartInitializingSingleton {
                 if (versions.findByStatus(PolicyStatus.ACTIVE).size() != 1) {
                     throw new IllegalStateException("Activation would leave more than one ACTIVE policy version.");
                 }
-                activations.save(new PolicyActivation(previous, version, label, now, kind));
-                return new Activation(compiled, new PolicyActivationResponse(version, previous, kind, label, now,
-                        invariants));
+                activations.save(new PolicyActivation(previous, version, actor, now, kind));
+                return new Activation(compiled, new PolicyActivationResponse(version, previous, kind, actor.label(), now,
+                        invariants, actor.operatorId(), compiled.sha256()));
             });
             Objects.requireNonNull(done, "activation");
             // Committed: only now does the gateway switch, atomically, to the new snapshot.
             engine.install(done.compiled());
             log.info("Policy version {} is now ACTIVE ({} by '{}', previous {}).", done.response().version(), kind,
-                    label, done.response().previousVersion());
+                    actor.label(), done.response().previousVersion());
             return done.response();
         });
     }
@@ -287,6 +398,38 @@ public class PolicyService implements SmartInitializingSingleton {
             throw new ConflictException("Expected exactly one ACTIVE policy version, found " + active.size() + ".");
         }
         return active.get(0);
+    }
+
+    /**
+     * 409 unless {@code expected} is the version in force. The database is checked too, so that an activation made by
+     * another backend instance is not silently replaced.
+     */
+    private void requireActiveVersion(Integer expected) {
+        if (expected == null) {
+            return;
+        }
+        int inForce = engine.activePolicy().version();
+        if (expected != inForce) {
+            throw new ConflictException("Version " + inForce + " is in force now, not version " + expected
+                    + ". Someone changed the policy after you opened it. Nothing was changed. Reload and check again.");
+        }
+        if (inForce != BundledPolicy.VERSION && currentActive().getVersion() != inForce) {
+            throw new ConflictException("The database has another ACTIVE policy version than this backend enforces. "
+                    + "Nothing was changed. Restart the backend to load it.");
+        }
+    }
+
+    private static String lastChangedBy(PolicyVersion version) {
+        return version.getLastEditedBy() != null ? version.getLastEditedBy() : "someone";
+    }
+
+    /** Microseconds, as the database stores them, so that an updatedAt returned now equals the one read back later. */
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
+    }
+
+    private static PolicyActor clean(PolicyActor actor) {
+        return new PolicyActor(label(actor.label()), actor.operatorId());
     }
 
     private PolicyVersion find(int version) {

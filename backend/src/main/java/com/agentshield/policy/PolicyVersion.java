@@ -14,7 +14,8 @@ import java.util.UUID;
 
 /**
  * One stored policy version (V15). The YAML text is kept exactly as submitted; sha256 is its hash.
- * {@code createdBy} is an operator-typed label, not an authenticated identity (there is one shared admin key).
+ * {@code createdBy} and {@code lastEditedBy} are names. The operator ids (V18) say which account it was; they are null for
+ * the shared admin key, where the name is only a typed label, and on versions written before V18.
  */
 @Entity
 @Table(name = "policy_versions")
@@ -52,24 +53,41 @@ public class PolicyVersion {
     @Column(name = "activated_at")
     private Instant activatedAt;
 
+    @Column(name = "created_by_operator_id", updatable = false)
+    private UUID createdByOperatorId;
+
+    /** Null until the draft is edited after its creation. */
+    @Column(name = "last_edited_by", length = 100)
+    private String lastEditedBy;
+
+    @Column(name = "last_edited_by_operator_id")
+    private UUID lastEditedByOperatorId;
+
+    @Column(name = "last_edited_at")
+    private Instant lastEditedAt;
+
     protected PolicyVersion() {
     }
 
-    public PolicyVersion(int version, String yaml, String sha256, String note, String createdBy, Instant now) {
+    public PolicyVersion(int version, String yaml, String sha256, String note, PolicyActor createdBy, Instant now) {
         this.version = version;
         this.yaml = yaml;
         this.sha256 = sha256;
         this.status = PolicyStatus.DRAFT;
         this.note = note;
-        this.createdBy = createdBy;
+        this.createdBy = createdBy.label();
+        this.createdByOperatorId = createdBy.operatorId();
         this.createdAt = now;
         this.updatedAt = now;
     }
 
-    void editDraft(String newYaml, String newSha256, String newNote, Instant now) {
+    void editDraft(String newYaml, String newSha256, String newNote, PolicyActor editor, Instant now) {
         this.yaml = newYaml;
         this.sha256 = newSha256;
         this.note = newNote;
+        this.lastEditedBy = editor.label();
+        this.lastEditedByOperatorId = editor.operatorId();
+        this.lastEditedAt = now;
         this.updatedAt = now;
     }
 
@@ -122,5 +140,21 @@ public class PolicyVersion {
 
     public Instant getActivatedAt() {
         return activatedAt;
+    }
+
+    public UUID getCreatedByOperatorId() {
+        return createdByOperatorId;
+    }
+
+    public String getLastEditedBy() {
+        return lastEditedBy;
+    }
+
+    public UUID getLastEditedByOperatorId() {
+        return lastEditedByOperatorId;
+    }
+
+    public Instant getLastEditedAt() {
+        return lastEditedAt;
     }
 }

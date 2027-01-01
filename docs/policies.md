@@ -1,8 +1,8 @@
 # Policies as code (P1)
 
 The gateway's security policy is a versioned YAML document stored in the database (`policy_versions`, V15).
-An admin can create a draft, dry-run it against sample requests, activate it and roll it back. None of this
-needs a restart. Version 1 is the original Java `PolicyEngine` rule set, written as YAML, and it behaves exactly
+An admin can create a draft, dry-run it against sample requests, activate it and roll it back, in the console
+([Console](#console)) or through the API. None of this needs a restart. Version 1 is the original Java `PolicyEngine` rule set, written as YAML, and it behaves exactly
 as before (see [Parity](#parity-with-the-original-java-rules)).
 
 Source: `backend/src/main/java/com/agentshield/policy/` (`PolicyParser`, `CompiledPolicy`, `PolicyEngine`,
@@ -146,14 +146,58 @@ DRAFT --activate--> ACTIVE --(another version activated / rollback)--> ARCHIVED 
 
 - `policy_versions`: `id`, `version` (unique, increasing, assigned by the server), `yaml` (exactly as
   submitted), `sha256` (of the UTF-8 text), `status`, `note`, `created_by`, `created_at`, `updated_at`,
-  `activated_at`.
+  `activated_at`. V18 adds `created_by_operator_id`, `last_edited_by`, `last_edited_by_operator_id` and
+  `last_edited_at`.
 - Exactly one version is ACTIVE. On PostgreSQL a partial unique index (`status` WHERE `status = 'ACTIVE'`)
   enforces it. H2, used by the tests, has no partial indexes, so `PolicyService` enforces it as well. It
   archives the old version, flushes, activates the new one and checks the count, all in one transaction.
 - `policy_activations`: `id`, `from_version`, `to_version`, `activated_by`, `activated_at`, `kind`
-  (`ACTIVATE` | `ROLLBACK`). One row per activation or rollback. The seed row has `from_version` NULL.
-- `created_by` and `activated_by` are labels the operator types. They are **not** authenticated identities,
-  because there is one shared admin key.
+  (`SEED` | `ACTIVATE` | `ROLLBACK`). One row per activation or rollback. The seed row has `from_version` NULL.
+  V18 adds `activated_by_operator_id`.
+- The V18 columns are nullable and were not backfilled. NULL operator ids mean the admin key was used, or the row
+  is older than V18. They have no foreign key: they record who acted, also if the account is gone later.
+
+### Who did it
+
+- **Signed-in operator:** the name and id come from the session. `createdBy`, `editedBy` and `activatedBy` in the
+  body are ignored.
+- **Admin key:** the typed label is stored, as before (`createdBy` and `editedBy` default to `admin`;
+  `activatedBy` is required), and the operator id is NULL. The label is not a verified identity, and the console
+  marks it "(typed name)".
+
+Draft creation, edits, activation and rollback are written to the admin log (`POLICY_DRAFT_CREATED`,
+`POLICY_DRAFT_EDITED`, `POLICY_ACTIVATED`, `POLICY_ROLLED_BACK`) with the version and sha256, never the YAML or the
+note. Refused requests are not logged there.
+
+### Protection against someone else's change
+
+A client sends back what the admin saw, and the server refuses with **409**, changing nothing, if it no longer holds:
+
+| Request | Fields |
+|---|---|
+| Edit a draft | `expectedSha256`, `expectedUpdatedAt` (also catches a change of the note alone) |
+| Activate | `expectedSha256` (the version reviewed), `expectedActiveVersion` (the version in force, 0 = fail-safe default) |
+| Roll back | `expectedActiveVersion`, `expectedTargetVersion` (the version the rollback would restore) |
+
+With an operator session these fields are **required** (400 if missing). With the admin key they are **optional**, so
+scripts written before V18 keep working; a value that is sent is checked. A script without them has no protection.
+
+Activation is also refused (409) when a version's stored text does not match its stored sha256.
+
+### Four-eyes rule
+
+`agentshield.policy.four-eyes.enabled` (`AGENTSHIELD_POLICY_FOUR_EYES_ENABLED`, default `false`). When it is on,
+activation answers **403** if:
+
+- the signed-in admin created or last edited the version (drafts and archived versions)
+- the admin key is used, because it does not say who is acting
+- a draft was created or last edited with the admin key, or is older than V18, so its author is unknown. Have a
+  signed-in admin copy it into a new draft
+
+Rollback is never restricted, so one admin, or the admin key, can undo a bad policy at once.
+
+The rule compares accounts, not people: an admin who creates a second admin account can get around it. Creating an
+account is in the admin log. Only the creator and the **last** editor are checked, not everyone who edited.
 
 ### Atomic switch
 
@@ -184,31 +228,34 @@ when they restart.
 
 ## Admin API
 
-Every endpoint needs `X-Admin-API-Key` (the same admin filter chain as the other admin APIs). Without it the
-answer is 401. Input sizes are validated: YAML at most 65,536 characters, `note` 500, `createdBy` and
-`activatedBy` 100. Test samples have the gateway's limits (tool 255, resource 1,024).
+Every endpoint needs an operator session or `X-Admin-API-Key`; without one the answer is 401. Every `GET` is open to
+all roles. Everything else, including validate and test, needs ADMIN (403 otherwise). Input sizes are validated: YAML
+at most 65,536 characters, `note` 500, `createdBy`, `editedBy` and `activatedBy` 100. Test samples have the gateway's limits (tool 255, resource 1,024).
 
 | Method and path | Purpose | Responses |
 |---|---|---|
 | `GET /api/v1/policies` | All versions, newest first, without `yaml` | 200 |
 | `GET /api/v1/policies/active` | The policy in force now (version 0 if the bundled fallback is in force) | 200 |
-| `GET /api/v1/policies/{version}` | One version, with `yaml` | 200, 404 |
+| `GET /api/v1/policies/state` | `inForceVersion`, `inForceSha256`, `failSafe`, `rollbackVersion` (null if none), `fourEyesRequired` | 200 |
+| `GET /api/v1/policies/activations?limit=50` | Activation history, newest first: `fromVersion`, `toVersion`, `kind`, `activatedBy`, `activatedByOperatorId`, `activatedAt`. `limit` 1–200 | 200, 400 |
+| `GET /api/v1/policies/{version}` | One version with `yaml`, the parsed `rules` and `defaultRule`, and `activationBlockedReason` (why the caller may not activate it under the four-eyes rule, else null). 0 is the bundled default | 200, 404 |
+| `POST /api/v1/policies/validate` | Check text without storing it. Body: `{yaml}`. Returns `valid`, `errors` with lines, `rules`, `defaultRule`, `invariants` | 200, 400 |
 | `POST /api/v1/policies` | Create a DRAFT. Body: `{yaml, note?, createdBy?}` | 201, 400, 422 |
-| `PUT /api/v1/policies/{version}` | Replace a DRAFT's `yaml` and `note` | 200, 404, 409 (not DRAFT), 422 |
+| `PUT /api/v1/policies/{version}` | Replace a DRAFT's `yaml` and `note`. Body: `{yaml, note?, editedBy?, expectedSha256, expectedUpdatedAt}` | 200, 400, 404, 409 (not DRAFT, or changed), 422 |
 | `POST /api/v1/policies/{version}/test` | Dry run. Body: a JSON array of 1–50 samples `{action, tool, resource, arguments?}` | 200, 400, 404 |
-| `POST /api/v1/policies/{version}/activate` | Make a DRAFT or ARCHIVED version ACTIVE. Body: `{activatedBy}` | 200, 404, 409 (already ACTIVE), 422 (invariant) |
-| `POST /api/v1/policies/rollback` | Re-activate the previously ACTIVE version. Body: `{activatedBy}` | 200, 409 (no previous version), 422 |
+| `POST /api/v1/policies/{version}/activate` | Make a DRAFT or ARCHIVED version ACTIVE. Body: `{activatedBy?, expectedSha256, expectedActiveVersion}` | 200, 400, 403 (four-eyes), 404, 409 (already ACTIVE, or changed), 422 (invariant) |
+| `POST /api/v1/policies/rollback` | Re-activate the previously ACTIVE version. Body: `{activatedBy?, expectedActiveVersion, expectedTargetVersion}` | 200, 400, 409 (no previous version, or changed), 422 |
 
 Every version response includes `inForce`, which is true for the version whose compiled snapshot the gateway is
 enforcing.
 
 **Test (dry run).** For each sample the response gives this version's `decision`, `ruleId`, `riskScore`,
-`resourceSensitivity` and `reason`. It also gives the policy in force's `activeDecision`, `activeRuleId` and
-`activeRiskScore`, and a `comparison`: `SAME` when decision, score, sensitivity and reason are all equal,
+`resourceSensitivity` and `reason`. It also gives the policy in force's `activeDecision`, `activeRuleId`,
+`activeRiskScore`, `activeResourceSensitivity` and `activeReason`, and a `comparison`: `SAME` when decision, score, sensitivity and reason are all equal,
 otherwise `CHANGED`. It also reports what content inspection would say (`inspectionVerdict`, plus redacted
 `inspectionFindings`). Inspection runs on the resource and the optional `arguments`. A DENY there means the
 gateway would deny before the policy runs. The policy itself never sees `arguments`. The resource is not echoed
-back; results are in request order (`index`). The response also includes the invariant results. **Nothing is
+back; results are in request order (`index`). The response also includes the invariant results and the `sha256` of the tested text. **Nothing is
 written:** no audit row, no review request, no decision token. The Risk Engine and trajectory analysis are not
 simulated.
 
@@ -216,7 +263,33 @@ simulated.
 twice in a row therefore returns to where you started. To go back further, activate the version you want by
 number.
 
+## Console
+
+**Policies** (under Configure) covers the whole lifecycle. Viewers and Reviewers can read everything there; the actions
+need the Admin role, which the backend enforces.
+
+- **Overview:** the version in force, who activated it, all versions, the activation history, and a warning while the
+  fail-safe default (version 0) is in force.
+- **Rules:** the ordered rules in words. A rule that an earlier rule always covers is marked "Never used". The check
+  reports only certain cases, so an unmarked rule can still be unreachable.
+- **Edit:** a new draft is a copy of any version and is stored only when saved. The server checks the text while you
+  type and errors show on their line. Leaving with unsaved text asks first; the Back button cannot ask, so the text is
+  kept in that browser tab and restored.
+- **Add rule:** a form that inserts one rule at a chosen position. It needs rules written one per block (`- id: …`),
+  and refuses other layouts instead of guessing.
+- **Test:** the dry run above, with your own samples or recent ones from Activity, next to the version in force. Policy
+  step only.
+- **Compare:** rule changes and a line diff against the version in force.
+- **Activate** shows the changes, your test, the invariants and an automatic dry run of up to 200 requests made from the
+  rules of both versions. It warns when the text was not tested in this browser tab and when a checked request becomes
+  less strict. These are examples, not a proof.
+- **Roll back** is one button and one confirmation.
+
+Activity details and reviews link to the rule that decided (`/policies/{version}?rule={ruleId}`).
+
 ## Worked example: a new rule for one tool
+
+The same steps with the API, using the admin key. They need the four-eyes rule to be off.
 
 Goal: a `terraform` tool is registered and granted EXECUTE. Under the seed policy every EXECUTE outside
 admin/protected resources goes to rule `review-execute` (REVIEW, score 60). We want Terraform runs against
@@ -324,9 +397,8 @@ Rule ids in the seed:
 
 - The invariants are checked on fixed samples, not proven for every resource (see above).
 - Activation affects only the backend instance that handled it, until the other instances restart.
-- `created_by` and `activated_by` are typed labels, not authenticated identities. `policy_activations` records
-  activations and rollbacks, but creating and editing drafts is not otherwise audited (there is still no general
-  admin action audit trail).
+- With the admin key, names are typed labels, not authenticated identities. The four-eyes rule compares accounts, not
+  people ([above](#four-eyes-rule)).
+- A draft keeps only its latest text. The admin log records each edit's sha256, not what changed.
 - Rules match on action, tool and resource string only. They do not see the agent, the session, the arguments
   or time of day.
-- There is no console UI for policies yet. The API is the only interface.

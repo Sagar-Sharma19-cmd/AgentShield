@@ -88,7 +88,7 @@ export type PathInput = Pick<
   | "trajectoryScore"
   | "inspectionVerdict"
 > &
-  Partial<Pick<AuditLogResponse, "riskEngineScore" | "riskEngineTier" | "riskEngineAvailable">> & { reviewOutcome?: ReviewOutcome };
+  Partial<Pick<AuditLogResponse, "riskEngineScore" | "riskEngineTier" | "riskEngineAvailable" | "policyVersion" | "policyRuleId">> & { reviewOutcome?: ReviewOutcome };
 
 function trajectoryNote(score: number | null): string {
   if (score === null) return "No trajectory score was recorded for this request.";

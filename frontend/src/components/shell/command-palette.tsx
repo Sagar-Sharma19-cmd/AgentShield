@@ -9,6 +9,7 @@ import { Lock, Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useAdminKey } from "@/lib/auth/admin-key";
 import { durations, easings } from "@/lib/motion/tokens";
+import { guardNavigation } from "@/lib/policies/unsaved";
 import {
   buildCommands,
   groupCommands,
@@ -67,7 +68,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     onOpenChange(false);
     switch (action.kind) {
       case "navigate":
-        router.push(action.href);
+        // An open policy editor with unsaved changes asks first.
+        guardNavigation(() => router.push(action.href));
         break;
       case "set-theme":
         setTheme(action.theme);
