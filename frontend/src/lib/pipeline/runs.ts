@@ -17,6 +17,7 @@
  *
  * Pure: no React, no fetching. Tested in runs.test.ts.
  */
+import { DECISION_VIEW_LABELS, decisionView } from "@/lib/activity/decision-view";
 import { gateFor, GATE_LABELS, type Gate } from "@/lib/checkpoint/gates";
 import { isEffectivelyExpired } from "@/lib/reviews/expiry";
 import type { AuditLogResponse, ReviewRequestResponse } from "@/types/api";
@@ -60,7 +61,7 @@ export type RunRow = Pick<
   AuditLogResponse,
   "requestId" | "sessionId" | "tool" | "action" | "resource" | "decision" | "authorizationResult" | "escalatedBy" | "timestamp"
 > &
-  Partial<Pick<AuditLogResponse, "claimedRequestId" | "reason">>;
+  Partial<Pick<AuditLogResponse, "claimedRequestId" | "reason" | "authorizationReason">>;
 
 export type RunReview = Pick<
   ReviewRequestResponse,
@@ -174,6 +175,8 @@ export const STEP_STATUSES = [
   "EXPIRED",
   "BLOCKED",
   "REVIEW_UNKNOWN",
+  "REDACTED",
+  "WITHHELD",
   "SKIPPED",
   "NOT_STARTED",
 ] as const;
@@ -201,6 +204,17 @@ export const STEP_STATUS_META: Record<StepStatus, { label: string; tone: StatusT
     label: "Sent to review",
     tone: "warning",
     detail: "Sent to review, but the review is not in the loaded review lists, so its state is not known here.",
+  },
+  // Output checks (lib/activity/decision-view.ts): the tool already ran, and nobody has to approve anything.
+  REDACTED: {
+    label: DECISION_VIEW_LABELS.REDACTED,
+    tone: "warning",
+    detail: "A check of what the tool returned. The findings were removed from the output. Nothing needs approval.",
+  },
+  WITHHELD: {
+    label: DECISION_VIEW_LABELS.WITHHELD,
+    tone: "danger",
+    detail: "A check of what the tool returned. The output was blocked. Nothing needs approval.",
   },
   SKIPPED: { label: "Skipped", tone: "muted", detail: "No decision was recorded for this step." },
   NOT_STARTED: { label: "Not started", tone: "muted", detail: "No request recorded yet." },
@@ -265,6 +279,8 @@ export interface RunStep {
 const TERMINAL_HALTS: ReadonlySet<StepStatus> = new Set(["BLOCKED", "REJECTED", "EXPIRED"]);
 
 function statusForRow(row: RunRow, review: RunReview | undefined, now: number): StepStatus {
+  const view = decisionView({ ...row, authorizationReason: row.authorizationReason ?? "" });
+  if (view === "REDACTED" || view === "WITHHELD") return view;
   if (row.decision === "ALLOW") return "EXECUTED";
   if (row.decision === "DENY") return "BLOCKED";
   if (!review) return "REVIEW_UNKNOWN";
@@ -349,7 +365,8 @@ export const RUN_STATUS_META: Record<RunStatus, { label: string; tone: StatusTon
   RUNNING: { label: "Running", tone: "muted" },
 };
 
-const DONE: ReadonlySet<StepStatus> = new Set(["EXECUTED", "APPROVED_EXECUTED"]);
+/** The run went on after these. A redacted output was still returned. */
+export const DONE_STATUSES: ReadonlySet<StepStatus> = new Set(["EXECUTED", "APPROVED_EXECUTED", "REDACTED"]);
 
 /**
  * A real run whose recorded steps were all authorized is labelled "Authorized", not "Succeeded": AgentShield does
@@ -362,16 +379,17 @@ export function runStatusLabel(status: RunStatus, kind: RunKind = "simulator"): 
 
 /**
  * The first step that did not run decides:
- * BLOCKED or SKIPPED -> Blocked (a skipped step with later rows means the simulator failed closed on it),
+ * BLOCKED, WITHHELD or SKIPPED -> Blocked (a skipped step with later rows means the simulator failed closed on it),
  * REJECTED -> Rejected, EXPIRED -> Expired, WAITING or REVIEW_UNKNOWN -> Waiting for review,
  * APPROVED_UNCLAIMED or NOT_STARTED -> Running. Every step done -> Succeeded. No steps -> Running.
  */
 export function runStatus(steps: readonly Pick<RunStep, "status">[]): RunStatus {
   if (steps.length === 0) return "RUNNING";
-  const first = steps.find((step) => !DONE.has(step.status));
+  const first = steps.find((step) => !DONE_STATUSES.has(step.status));
   if (!first) return "SUCCEEDED";
   switch (first.status) {
     case "BLOCKED":
+    case "WITHHELD":
     case "SKIPPED":
       return "BLOCKED";
     case "REJECTED":
@@ -466,6 +484,10 @@ export function describeStep(step: Pick<RunStep, "index" | "status" | "review" |
       return `${lead} blocked at the ${GATE_LABELS[step.gate ?? "POLICY"]} gate.`;
     case "REVIEW_UNKNOWN":
       return `${lead} sent to review.`;
+    case "REDACTED":
+      return `${lead} output redacted.`;
+    case "WITHHELD":
+      return `${lead} output withheld.`;
     case "SKIPPED":
       return `${lead} skipped.`;
     case "NOT_STARTED":

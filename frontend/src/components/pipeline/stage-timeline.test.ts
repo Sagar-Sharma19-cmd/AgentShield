@@ -88,6 +88,16 @@ describe("StageTimeline", () => {
     expect(html).not.toMatch(/>Reject</);
   });
 
+  it("shows an output check as Redacted or Withheld, with an icon and no review wording", () => {
+    for (const [status, label] of [["REDACTED", "Redacted"], ["WITHHELD", "Withheld"]] as const) {
+      const html = render([{ ...steps[0], resource: "output:github", status }]);
+      expect(html).toContain(label);
+      expect(html).toContain("Nothing needs approval");
+      expect(html).toContain("<svg");
+      expect(html).not.toMatch(/held for review|waiting/i);
+    }
+  });
+
   it("shows the deciding gate and the reason on a blocked stage, with a link to Activity", () => {
     const blocked: RunStep = {
       index: 1,

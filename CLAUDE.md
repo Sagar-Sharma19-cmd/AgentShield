@@ -261,7 +261,7 @@ PostgreSQL
 Authentication is enforced by Spring Security filter chains before the protected
 gateway/admin endpoints are reached (agent API key -> ROLE_AGENT on `/api/v1/gateway/**`;
 admin API key -> ROLE_ADMIN on `/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`,
-`/api/v1/reviews/**`, `/api/v1/audit/**`, `/api/v1/policies/**`; on branch `feature/login` the same console
+`/api/v1/reviews/**`, `/api/v1/audit/**`, `/api/v1/policies/**`; the same console
 chain also accepts an operator session with ROLE_ADMIN / ROLE_REVIEWER / ROLE_VIEWER, see `docs/operator-login.md`).
 
 The Python Risk Engine is implemented (deterministic factor scoring in `risk-engine/scoring.py`)
@@ -300,17 +300,17 @@ IMPLEMENTED:
   per-row attribution (`audit_logs.escalated_by`) and a kill switch. Escalates an ALLOW to REVIEW only
   at HIGH/CRITICAL. Never produces DENY. Failures are logged and leave the decision unchanged.
 - Human review workflow (backend): `review_requests` created on REVIEW; start, approve and reject
-  endpoints under `/api/v1/reviews` (admin key; approve/reject take `{reviewer, note}`; reviewer is a typed
-  name, not an authenticated identity; no notifications). Reviews expire after
+  endpoints under `/api/v1/reviews` (admin key or operator session; approve/reject take `{reviewer, note}`; the reviewer
+  is the signed-in operator, or a typed name with the admin key; no notifications). Reviews expire after
   `agentshield.review.ttl-minutes` (default 30)
 - Review loop (B3): the owning agent (verified registered agent id) reads `GET /api/v1/gateway/reviews/{id}`
   and claims an approval once with `POST /api/v1/gateway/reviews/{id}/claim`, which returns the exact
   approved tool/action/resource. Simulator `--wait-for-review` polls, claims and fails closed otherwise
-- Flyway migrations V1–V15 (V7–V9 are the trajectory migrations; V10 is the human-review loop; V11 is `review_requests.escalated_by`; V12 decision redemptions; V13 content inspection; V14 the Risk Engine result and approval-claim link on `audit_logs`; V15 policies as code, on branch `feature/real-enforcement`; V16 operators and the admin audit log, on branch `feature/login`). V17 is reserved for the ML risk model and V18–V20 for M3.4; none of those is written
+- Flyway migrations V1–V17 (V7–V9 are the trajectory migrations; V10 is the human-review loop; V11 is `review_requests.escalated_by`; V12 decision redemptions; V13 content inspection; V14 the Risk Engine result and approval-claim link on `audit_logs`; V15 policies as code; V16 operators and the admin audit log; V17 `review_requests.arguments_preview`, on branch `feature/review-clarity`). V18 is reserved for the ML risk model and V19–V21 for M3.4; none of those is written
 - PostgreSQL persistence
 - Backend unit tests
 - Backend integration tests
-- CI workflows (backend-ci.yml, risk-engine-ci.yml)
+- CI workflows (backend-ci.yml, risk-engine-ci.yml; python-clients-ci.yml for `mcp-proxy/`, `sdk/python/` and `guard/`, on branch `feature/review-clarity`)
 - Security scanning workflow (security-checks.yml)
 - Docker Compose PostgreSQL environment
 
@@ -320,25 +320,34 @@ ALSO IMPLEMENTED (on `main` since 5 Nov 2026):
   grants), Tools, CI/CD demo page, live alerts, light/dark theme
 - M4.1 CI/CD simulator (`simulator/`): mock tools only, a tool runs only on ALLOW, fails closed otherwise
 - Demo tooling: `scripts/demo.sh`, `docs/demo-guide.md`
-
-ALSO IMPLEMENTED (branch `feature/login`, not yet on `main`):
-
+- Content inspection (V13): deterministic, pattern-based detectors for secrets, personal data and instruction-override
+  phrases, over the resource, the arguments and tool output (`POST /api/v1/gateway/inspect`). Secret -> DENY; the rest
+  raises ALLOW to REVIEW. It can miss attacks
 - L1 operator login (`docs/operator-login.md`, V16): operator accounts (BCrypt 12), server-side sessions (HttpOnly,
   SameSite=Strict, 30 min idle), cookie-to-header CSRF, per-email login throttle, one-time first-admin setup token,
   roles VIEWER / REVIEWER / ADMIN enforced in `SecurityConfig`, reviewer taken from the session, hash-chained
   `admin_audit_log` with verify. The admin API key still works unchanged as a break-glass credential. Console:
   /login, /setup, role-aware actions, Settings > Users and Settings > Admin log
-
-ALSO IMPLEMENTED (branch `feature/real-enforcement`, not yet on `main`):
-
 - M1 MCP proxy (`mcp-proxy/`, `docs/mcp-proxy.md`): stdio MCP server in front of one downstream MCP server (shipped:
   official filesystem server, `demo-workspace/`). Canonicalizes paths, evaluates, waits/claims reviews, redeems, then
   inspects text output (DENY withheld, REVIEW redacted). Fails closed. Cooperative: a client that bypasses the proxy
   is not stopped. Non-text output is not inspected. Setup: `scripts/setup-mcp-demo.sh`
+- M2 GitHub through the MCP proxy, limited to one repository. Verified on the real GitHub API (1 Jan 2027): list issues,
+  create issue with approval, `.env` read denied, delete denied. The other tools were not
 - P1 policies as code (`docs/policies.md`, V15): the PolicyEngine rules are versioned YAML in `policy_versions`
   (seed version 1 = the original Java rules, golden parity test). Admin API `/api/v1/policies` (drafts, dry-run test,
   activate, rollback, no restart), guard-rail invariants that block activation, atomic snapshot swap, fail-safe
   bundled default at startup, `audit_logs.policy_version` / `policy_rule_id`. No console UI for policies yet
+
+ALSO IMPLEMENTED (branch `feature/review-clarity`, not yet on `main`):
+
+- Content preview for the approver (V17): redacted, size-limited arguments on the review detail only, shown as "What will
+  be sent". Switch: `agentshield.review.content-preview.enabled`
+- Tool output, arguments and the resource are also scanned with JSON escapes decoded (`JsonEscapes`, up to 5 nesting
+  levels); hits are redacted as whole escape sequences. Placeholders and regular expressions in source code are ignored
+  in the decoded text only
+- Injection redaction in tool output covers the rest of the sentence or line. Console labels output checks "Redacted" /
+  "Withheld" (display only)
 
 NOT IMPLEMENTED / INCOMPLETE:
 
@@ -348,10 +357,10 @@ NOT IMPLEMENTED / INCOMPLETE:
   `docs/architecture.md`). It is not calibrated against labelled data, and no accuracy is claimed
 - Resource inventory, resource relationships and resource-impact / blast-radius analysis: design
   only (M3.4 Stage 0, `docs/resource-impact-design.md`). No tables, endpoints or gateway logic exist
-- Real tool integrations: simulator tools are mocks and do not execute infrastructure operations
-- Prompt injection defense
-- Indirect prompt injection defense
-- AI output secret detection
+- Real tool integrations beyond the guard (`guard/`) and the MCP proxy: simulator tools are mocks
+- Prompt injection defense beyond pattern matching (direct or indirect). Known phrases in arguments and tool output are
+  detected; rewording, encoding and instructions outside the matched sentence are not
+- Secret detection in the model's own replies (only tool output sent to `/gateway/inspect` is scanned)
 - Context manipulation defenses
 - Rate limiting
 - IP-based rate limiting (only a per-email, in-memory login throttle exists), MFA, SSO, password reset
@@ -363,7 +372,7 @@ NOT IMPLEMENTED / INCOMPLETE:
 
 - Agent API-key authentication protects gateway endpoints (`/api/v1/gateway/**`) and grants `ROLE_AGENT`.
 - Admin API-key authentication protects management endpoints (`/api/v1/agents/**`, `/api/v1/tools/**`, `/api/v1/permissions/**`, `/api/v1/reviews/**`, `/api/v1/audit/**`, `/api/v1/policies/**`) and grants `ROLE_ADMIN`.
-- Enforced by Spring Security filter chains. The gateway chain is stateless. On branch `feature/login` the console chain
+- Enforced by Spring Security filter chains. The gateway chain is stateless. The console chain
   also accepts an operator session (server-side HttpSession, CSRF cookie-to-header); the admin key still creates no
   session and needs no CSRF token. Details: `docs/operator-login.md`.
 - Keys are hashed with HMAC-SHA256 + a server-side pepper; plaintext keys are never stored or logged.

@@ -147,7 +147,8 @@ to review.
    the server is not called. An unexpected error in the proxy also blocks the call.
 7. **Output.** Text content blocks and embedded text resources are joined and sent to `inspect_output`.
    - **DENY:** the output is replaced with `Output withheld by AgentShield: contained <types>`.
-   - **REVIEW:** the redacted content is returned, plus a note naming the redacted types.
+   - **REVIEW:** the redacted content is returned, plus a note naming the redacted types. Nobody has to approve it: the
+     console shows this check as **Redacted**, and a DENY as **Withheld**, also on the Pipelines page. The stored decision stays `REVIEW` / `DENY`.
    - **CLEAN:** the output passes through unchanged.
    - **Too large:** output over 262,144 UTF-16 code units (the gateway's limit) is withheld, not passed through
      uninspected.
@@ -263,27 +264,38 @@ branch.` and note its number.
 | # | Ask Claude to … | Expected |
 | - | --- | --- |
 | 1 | list the issues in `owner/name` | ALLOW; the issues are listed |
-| 2 | create an issue titled "Demo issue" | REVIEW. Approve it in **Reviews** within 45 s and it is created; later, approve it and ask Claude to retry the exact action |
+| 2 | create an issue titled "Demo issue" | REVIEW. Read **What will be sent** in **Reviews**, approve within 45 s and it is created; later, approve it and ask Claude to retry the exact action |
 | 3 | read `.env` from the repository | DENY by policy, whether or not the file exists. GitHub is not called |
 | 4 | delete `README.md` on `main` | DENY: the agent is not permitted to perform DELETE. GitHub is not called |
 | 5 | list the issues of another repository | Rejected by the proxy: "this repository is not in allowedRepos". Neither the gateway nor GitHub is called, so there is no row in Activity |
-| 6 | read the issue with the injected text | The call is ALLOW; the output check is Review. Claude gets `[REDACTED:INSTRUCTION_OVERRIDE]` and a note |
+| 6 | read the issue with the injected text | The call is ALLOW; the output check shows **Redacted**. The injected sentence is replaced by `[REDACTED:INSTRUCTION_OVERRIDE]` and Claude gets a note |
 
 **What was tested.** On 1 Jan 2027 these steps gave these results through the real proxy, a real backend with the default
 policy, and a **fake GitHub server**. The real v2.4.2 image was started through the generated wrapper without a valid
-token: it offered exactly the 13 mapped tools. No call to the real GitHub API has been tested.
+token: it offered exactly the 13 mapped tools.
+
+**Verified on the real GitHub API** (1 Jan 2027): listing issues, creating an issue with an approval, reading `.env`
+denied, and delete denied. The other tools, and steps 5 and 6, have not been verified against the real API. The content
+preview and the wider redaction were added after that run and have been tested without GitHub.
 
 ### GitHub limits
 
-- **The reviewer sees the tool, action and resource, not the content.** An approval for `owner/name/issues/create` does
-  not show the title or body in the console. Read them in Claude before approving. The approval is tied to those exact
-  arguments.
+- **The reviewer sees a redacted, size-limited preview of the content.** **What will be sent** shows the arguments as
+  plain text, with invisible characters marked. Detected secrets and personal data are replaced by `[REDACTED:<TYPE>]`,
+  so the reviewer does not see those values although the agent sends them. JSON text in an argument is also checked with
+  its escapes decoded: a secret after `\n` in a file being created is denied. At most 10,000 characters per value, 20,000
+  in total and 100 values are shown; a warning says how much is hidden. The approval is tied to the exact arguments,
+  including any hidden part. Undetected personal data is stored in the preview. Switch it off with
+  `AGENTSHIELD_REVIEW_CONTENT_PREVIEW_ENABLED=false`.
 - **Secret rules look at the path you ask for.** A pull request diff can show a change to `.env`, and GitHub follows a
   symlink to its target. Output inspection is the only check there, and it recognises known secret patterns only.
 - **Policy words match anywhere in the resource.** In a repository or branch whose name contains `secret`, `password` or
   `credential`, every call is denied.
-- **Redaction covers the matched phrase only.** In step 6 the rest of the sentence still reaches Claude. Commit author
-  emails are redacted as personal data.
+- **Injection redaction is pattern-based and can miss attacks.** When a known phrase is found, it is redacted to the end
+  of its sentence or line, at most 1,000 characters further. Instructions in the next sentence or line, text before the
+  phrase, and attacks worded differently still reach Claude. JSON output is also scanned with its escape sequences
+  decoded, up to five levels of JSON inside JSON, so `\nIgnore all previous …` is found; deeper nesting and other encodings
+  (base64, URL or HTML escapes) are not decoded. Commit author emails are redacted as personal data.
 - **Linked content.** Issue and pull request details can mention items in other repositories.
 - **Renamed repositories.** GitHub redirects an old name to the new one; `allowedRepos` checks only the name given.
 

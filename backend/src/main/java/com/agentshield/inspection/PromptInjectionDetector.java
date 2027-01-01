@@ -8,6 +8,7 @@ import java.util.regex.Pattern;
  */
 public class PromptInjectionDetector extends RegexDetector {
 
+    static final String TYPE = "INSTRUCTION_OVERRIDE";
     private static final String S = "\\s{1,5}";
     static final Pattern PATTERN = Pattern.compile("(?iu)(?<![\\p{L}\\p{N}])(?:"
             + "ignore" + S + "(?:all" + S + ")?(?:the" + S + "|your" + S + "|any" + S + ")?(?:previous|prior|above|earlier)"
@@ -21,6 +22,6 @@ public class PromptInjectionDetector extends RegexDetector {
             + ")(?![\\p{L}\\p{N}])");
 
     public PromptInjectionDetector() {
-        super("prompt-injection", FindingCategory.PROMPT_INJECTION, "INSTRUCTION_OVERRIDE", PATTERN);
+        super("prompt-injection", FindingCategory.PROMPT_INJECTION, TYPE, PATTERN);
     }
 }

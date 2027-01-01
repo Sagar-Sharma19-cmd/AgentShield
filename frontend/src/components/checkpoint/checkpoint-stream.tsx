@@ -9,6 +9,7 @@ import { SectionEmpty, SectionError } from "@/components/dashboard/section-state
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { outcomePhrase, planStream, summarizeArrivals, type StreamDot, type StreamPlan, type StreamRow } from "@/lib/checkpoint/stream";
+import { decisionView } from "@/lib/activity/decision-view";
 import { relativeTime } from "@/lib/activity/table-model";
 import { DecisionBadge } from "@/components/security/decision-badge";
 import { formatTimestamp } from "@/lib/format";
@@ -149,7 +150,8 @@ interface RowProps {
  */
 function DecisionRow({ dot, now, onKeyDown, refCallback }: RowProps) {
   const { row } = dot;
-  const label = `${DECISION_MARKS[row.decision].label}: ${outcomePhrase(row.decision, dot.gate)}. ${ACTION_LABELS[row.action]} ${row.resource} with ${row.tool}, agent ${row.agentId}, ${formatTimestamp(row.timestamp)}. Open audit record.`;
+  const view = decisionView(row);
+  const label = `${DECISION_MARKS[view].label}: ${outcomePhrase(view, dot.gate)}. ${ACTION_LABELS[row.action]} ${row.resource} with ${row.tool}, agent ${row.agentId}, ${formatTimestamp(row.timestamp)}. Open audit record.`;
   return (
     <motion.li
       initial={dot.travels ? { opacity: 0, y: -6 } : false}
@@ -163,7 +165,7 @@ function DecisionRow({ dot, now, onKeyDown, refCallback }: RowProps) {
         onKeyDown={onKeyDown}
         className="grid grid-cols-[8.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-[10px] px-2 py-2.5 outline-none transition-colors hover:bg-background focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <DecisionBadge decision={row.decision} className="justify-self-start" />
+        <DecisionBadge decision={view} className="justify-self-start" />
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-sm">
             <span className="font-medium">{row.agentId}</span>

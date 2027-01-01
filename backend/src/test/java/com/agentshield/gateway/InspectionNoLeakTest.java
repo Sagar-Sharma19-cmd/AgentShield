@@ -114,10 +114,12 @@ class InspectionNoLeakTest extends AbstractTrajectoryGatewayTest {
         bodies.add(body(admin(get("/api/v1/audit/{id}", denyId))));
         bodies.add(body(admin(get("/api/v1/audit/{id}", reviewRequestId))));
         bodies.add(body(admin(get("/api/v1/audit"))));
-        bodies.add(body(admin(get("/api/v1/reviews/{id}", reviewId))));
+        // The one place where unflagged argument text may appear (V17): the redacted preview for the approver.
+        String detail = body(admin(get("/api/v1/reviews/{id}", reviewId)));
         bodies.add(body(admin(get("/api/v1/reviews").param("status", "PENDING"))));
 
-        String database = dump("audit_logs") + dump("review_requests") + dump("risk_assessments")
+        String reviews = dump("review_requests");
+        String database = dump("audit_logs") + dump("risk_assessments")
                 + dump("decision_redemptions");
         String log = output.getAll();
 
@@ -125,7 +127,12 @@ class InspectionNoLeakTest extends AbstractTrajectoryGatewayTest {
         assertTrue(database.contains("AWS_ACCESS_KEY") && database.contains("EMAIL"), "findings are stored");
         assertTrue(String.join("\n", bodies).contains("[REDACTED:AWS_ACCESS_KEY]"), "inspect redacted the output");
 
+        assertTrue(detail.contains(ARG_MARKER) && reviews.contains(ARG_MARKER), "the preview was stored and returned");
         for (String raw : RAW) {
+            if (!raw.equals(ARG_MARKER)) {
+                assertFalse(detail.contains(raw), "the review detail contains a raw value");
+                assertFalse(reviews.contains(raw), "review_requests contains a raw value");
+            }
             for (int i = 0; i < bodies.size(); i++) {
                 assertFalse(bodies.get(i).contains(raw), "response #" + i + " contains a raw value");
             }

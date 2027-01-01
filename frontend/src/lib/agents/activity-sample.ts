@@ -3,12 +3,13 @@
  * AGENT_SAMPLE_SIZE rows whose recorded agentId is this agent's name). Pure; tested in
  * activity-sample.test.ts. Every count is over that sample only, never an all-time total.
  */
+import { decisionView, type DecisionView } from "@/lib/activity/decision-view";
 import { GATES, gateFor, type Gate } from "@/lib/checkpoint/gates";
 import type { AuditLogResponse, DecisionType } from "@/types/api";
 
 export type ActivityRow = Pick<
   AuditLogResponse,
-  "requestId" | "timestamp" | "tool" | "action" | "resource" | "decision" | "authorizationResult" | "escalatedBy"
+  "requestId" | "timestamp" | "tool" | "action" | "resource" | "decision" | "authorizationResult" | "escalatedBy" | "authorizationReason"
 >;
 
 export interface GateCount {
@@ -40,6 +41,8 @@ export function decisionCounts(rows: readonly Pick<ActivityRow, "decision">[]): 
 }
 
 export interface RecentActivityItem extends Pick<ActivityRow, "requestId" | "timestamp" | "tool" | "action" | "resource" | "decision"> {
+  /** How the decision reads (an output check is "Redacted" or "Withheld"). */
+  view: DecisionView;
   gate: Gate;
 }
 
@@ -55,6 +58,7 @@ export function recentActivity(rows: readonly ActivityRow[], limit: number = REC
     action: row.action,
     resource: row.resource,
     decision: row.decision,
+    view: decisionView(row),
     gate: gateFor(row),
   }));
 }

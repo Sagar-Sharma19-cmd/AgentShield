@@ -1,7 +1,7 @@
 "use client";
 
 import { formatTimestamp } from "@/lib/format";
-import { runTitle, splitByKind, type PipelineRun, type RunStatus, type RunStep } from "@/lib/pipeline/runs";
+import { DONE_STATUSES, runTitle, splitByKind, type PipelineRun, type RunStatus, type RunStep } from "@/lib/pipeline/runs";
 import { cn } from "@/lib/utils";
 import { LiveBadge } from "./live-badge";
 import { RunStatusMark, StepDots } from "./status-marks";
@@ -13,8 +13,6 @@ export interface RunListEntry {
   /** A request in the last 3 minutes (lib/pipeline/live.ts). */
   live?: boolean;
 }
-
-const DONE = new Set(["EXECUTED", "APPROVED_EXECUTED"]);
 
 /**
  * Runs of the selected agent, newest first, in two groups: real pipeline runs (agentshield-guard, for example
@@ -70,7 +68,7 @@ function RunGroup({
     <ul aria-label={label} className="flex flex-col gap-1.5">
       {entries.map(({ run, steps, status, live }) => {
         const selected = run.sessionId === selectedId;
-        const done = steps.filter((step) => DONE.has(step.status)).length;
+        const done = steps.filter((step) => DONE_STATUSES.has(step.status)).length;
         return (
           <li key={run.sessionId}>
             <button

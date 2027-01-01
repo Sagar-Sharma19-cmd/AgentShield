@@ -2,6 +2,7 @@
  * The live Pipelines view (L2): which runs are live, how often to refresh, which runs are listed, and how each
  * step reads on the stage timeline. Pure: no React, no fetching. Tested in live.test.ts.
  */
+import { DECISION_VIEW_LABELS } from "@/lib/activity/decision-view";
 import { can, type OperatorRole } from "@/lib/auth/roles";
 import { isEffectivelyExpired } from "@/lib/reviews/expiry";
 import { IDLE_REFRESH_MS, LIVE_REFRESH_MS, type PipelineRun, type RunReview, type RunRow, type RunStep, type StepStatus } from "./runs";
@@ -60,7 +61,7 @@ export function hiddenSimulatorCount(entries: readonly { run: Pick<PipelineRun, 
 /* ---------------------------------------------------------------------------------------------- */
 /* Stage timeline                                                                                   */
 
-export type TimelineState = "allowed" | "held" | "approved" | "claimed" | "rejected" | "blocked" | "expired" | "pending";
+export type TimelineState = "allowed" | "held" | "approved" | "claimed" | "rejected" | "blocked" | "expired" | "redacted" | "withheld" | "pending";
 
 export interface TimelineStatus {
   state: TimelineState;
@@ -70,7 +71,7 @@ export interface TimelineStatus {
 
 /**
  * The stage-view label for a step: Allowed / Held for review / Approved by <name> / Approved and claimed /
- * Rejected / Blocked / Expired / Not started. "Approved" (not yet claimed) becomes "Approved and claimed" as soon
+ * Rejected / Blocked / Expired / Not started, and Redacted / Withheld for an output check. "Approved" (not yet claimed) becomes "Approved and claimed" as soon
  * as the guard or proxy claims it (review.consumedAt), which is what the step status already records.
  */
 export function timelineStatus(step: Pick<RunStep, "status" | "review">): TimelineStatus {
@@ -84,6 +85,8 @@ export function timelineStatus(step: Pick<RunStep, "status" | "review">): Timeli
     REJECTED: { state: "rejected", label: who ? `Rejected by ${who}` : "Rejected" },
     BLOCKED: { state: "blocked", label: "Blocked" },
     EXPIRED: { state: "expired", label: "Expired" },
+    REDACTED: { state: "redacted", label: DECISION_VIEW_LABELS.REDACTED },
+    WITHHELD: { state: "withheld", label: DECISION_VIEW_LABELS.WITHHELD },
     SKIPPED: { state: "pending", label: "Not run" },
     NOT_STARTED: { state: "pending", label: "Not started" },
   };

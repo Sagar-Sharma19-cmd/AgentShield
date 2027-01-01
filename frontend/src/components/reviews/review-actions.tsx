@@ -2,6 +2,7 @@
 
 import { RoleGate } from "@/components/auth/role-gate";
 import { useId, useState } from "react";
+import { PreviewWarning } from "@/components/reviews/content-preview";
 import { ReviewStatusBadge } from "@/components/reviews/review-status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,7 +35,7 @@ import {
   type DecisionFieldErrors,
   type ReviewAction,
 } from "@/lib/reviews/model";
-import type { ReviewDecisionBody, ReviewRequestResponse } from "@/types/api";
+import type { ReviewDecisionBody, ReviewDetailResponse } from "@/types/api";
 
 interface Feedback {
   tone: "success" | "error";
@@ -60,7 +61,7 @@ export function ReviewActions({
   requestedConfirm,
   onConfirmHandled,
 }: {
-  review: ReviewRequestResponse;
+  review: ReviewDetailResponse;
   /** Page clock (30 s tick), for expiry. */
   now: number;
   requestedConfirm?: ConfirmableAction;
@@ -224,6 +225,9 @@ export function ReviewActions({
                 {confirming ? REVIEW_ACTION_COPY[confirming].confirmBody : ""}
               </AlertDialogDescription>
             </AlertDialogHeader>
+
+            {/* The dialog can open from a link or a key press, over the preview, so it repeats what is not shown there. */}
+            {confirming === "approve" ? <PreviewWarning preview={review.argumentsPreview} /> : null}
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${fieldId}-reviewer`}>Your name</Label>

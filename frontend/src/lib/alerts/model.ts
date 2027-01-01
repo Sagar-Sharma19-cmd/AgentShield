@@ -1,4 +1,5 @@
 import type { ActionType, AuthorizationResult, DecisionType, EscalationSource, RiskTier } from "@/types/api";
+import { decisionView, type DecisionView } from "@/lib/activity/decision-view";
 import { parseEscalationSource, parseRiskTier, parseTrajectoryReason, parseTrajectoryScore } from "@/lib/trajectory/model";
 
 /**
@@ -19,6 +20,8 @@ export interface SecurityAlert {
   /** Stable per gateway evaluation (one audit row per requestId). Used for deduplication. */
   requestId: string;
   decision: AlertDecision;
+  /** How the decision reads: an output check is "Redacted" or "Withheld" (lib/activity/decision-view.ts). */
+  view: Exclude<DecisionView, "ALLOW">;
   timestamp: string;
   agentId: string;
   tool: string;
@@ -68,6 +71,12 @@ export function toAlert(raw: unknown): SecurityAlert | null {
   return {
     requestId,
     decision: decision as AlertDecision,
+    view: decisionView({
+      decision: decision as AlertDecision,
+      tool: asString(row.tool),
+      resource: asString(row.resource),
+      authorizationReason: asString(row.authorizationReason),
+    }) as SecurityAlert["view"],
     timestamp,
     agentId: asString(row.agentId),
     tool: asString(row.tool),

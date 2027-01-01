@@ -158,11 +158,11 @@ export function SessionTraceChart({ sessionId, agentId, peakScore, points, highl
             <path d={path} fill="none" className="stroke-foreground/60" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
 
             {points.map((point, index) => {
-              const { icon: Icon, tone, label } = DECISION_MARKS[point.decision];
+              const { icon: Icon, tone, label } = DECISION_MARKS[point.view];
               const x = xFor(index);
               const y = point.trajectoryScore === null ? naY : yFor(point.trajectoryScore);
               const highlighted = point.requestId === highlightRequestId;
-              const title = `Request ${index + 1} of ${points.length}${highlighted ? " (this request)" : ""}, ${formatTimestamp(point.timestamp)}. ${label}: ${outcomePhrase(point.decision, point.gate)}. Trajectory ${point.trajectoryScore === null ? "not evaluated" : `${point.trajectoryScore} of 100`}.`;
+              const title = `Request ${index + 1} of ${points.length}${highlighted ? " (this request)" : ""}, ${formatTimestamp(point.timestamp)}. ${label}: ${outcomePhrase(point.view, point.gate)}. Trajectory ${point.trajectoryScore === null ? "not evaluated" : `${point.trajectoryScore} of 100`}.`;
               return (
                 <g key={point.requestId}>
                   <title>{title}</title>
@@ -213,7 +213,7 @@ export function SessionTraceChart({ sessionId, agentId, peakScore, points, highl
                 </td>
                 <td>{formatTimestamp(point.timestamp)}</td>
                 <td>
-                  {DECISION_MARKS[point.decision].label}, {outcomePhrase(point.decision, point.gate)} ({GATE_LABELS[point.gate]})
+                  {DECISION_MARKS[point.view].label}, {outcomePhrase(point.view, point.gate)} ({GATE_LABELS[point.gate]})
                 </td>
                 <td>{point.trajectoryScore ?? "not evaluated"}</td>
               </tr>

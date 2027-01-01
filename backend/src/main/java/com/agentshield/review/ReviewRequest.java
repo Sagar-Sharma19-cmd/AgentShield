@@ -1,5 +1,6 @@
 package com.agentshield.review;
 
+import com.agentshield.inspection.ArgumentPreview;
 import com.agentshield.inspection.Finding;
 import com.agentshield.model.ActionType;
 import com.agentshield.model.DecisionType;
@@ -144,6 +145,14 @@ public class ReviewRequest {
      */
     @Column(name = "args_sha256", length = 64)
     private String argsSha256;
+
+    /**
+     * Redacted, size-limited preview of the arguments for the approver (V17). NULL on reviews created before V17.
+     * Returned only by the review detail endpoint.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "arguments_preview", updatable = false)
+    private ArgumentPreview argumentsPreview;
 
     public ReviewRequest() {
     }
@@ -395,6 +404,14 @@ public class ReviewRequest {
         this.argsSha256 = argsSha256;
     }
 
+    public ArgumentPreview getArgumentsPreview() {
+        return argumentsPreview;
+    }
+
+    public void setArgumentsPreview(ArgumentPreview argumentsPreview) {
+        this.argumentsPreview = argumentsPreview;
+    }
+
     public static Builder builder() {
         return new Builder();
     }
@@ -423,6 +440,7 @@ public class ReviewRequest {
         private EscalationSource escalatedBy;
         private List<Finding> inspectionFindings;
         private String argsSha256;
+        private ArgumentPreview argumentsPreview;
         private Instant expiresAt;
 
         public Builder id(UUID id) {
@@ -540,6 +558,11 @@ public class ReviewRequest {
             return this;
         }
 
+        public Builder argumentsPreview(ArgumentPreview argumentsPreview) {
+            this.argumentsPreview = argumentsPreview;
+            return this;
+        }
+
         public Builder expiresAt(Instant expiresAt) {
             this.expiresAt = expiresAt;
             return this;
@@ -554,6 +577,7 @@ public class ReviewRequest {
             built.setEscalatedBy(escalatedBy);
             built.setInspectionFindings(inspectionFindings);
             built.setArgsSha256(argsSha256);
+            built.setArgumentsPreview(argumentsPreview);
             return built;
         }
     }

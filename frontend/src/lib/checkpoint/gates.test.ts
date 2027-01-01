@@ -30,6 +30,9 @@ function row(overrides: Partial<AuditLogResponse> = {}): SessionRow {
     requestId: `req-${counter}`,
     sessionId: "s-1",
     agentId: "agent-1",
+    tool: "github",
+    resource: "repo",
+    authorizationReason: "Permitted.",
     timestamp: "2026-11-10T10:00:00Z",
     decision: "ALLOW",
     trajectoryScore: null,
@@ -176,6 +179,7 @@ describe("sessionTrace", () => {
       requestId: "c",
       timestamp: "2026-11-10T10:00:03Z",
       decision: "REVIEW",
+      view: "REVIEW",
       trajectoryScore: 65,
       gate: "TRAJECTORY",
     });

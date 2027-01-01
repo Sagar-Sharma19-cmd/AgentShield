@@ -10,6 +10,7 @@ const row = (overrides: Partial<ActivityRow>, index = 0): ActivityRow => ({
   resource: "src/app.ts",
   decision: "ALLOW",
   authorizationResult: "AUTHORIZED",
+  authorizationReason: "Permitted.",
   escalatedBy: "NONE",
   ...overrides,
 });

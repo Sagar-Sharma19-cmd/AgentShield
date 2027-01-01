@@ -6,8 +6,8 @@ import com.agentshield.dto.EvaluationResponse;
 import com.agentshield.enforcement.DecisionSource;
 import com.agentshield.enforcement.DecisionTokenService;
 import com.agentshield.inspection.ArgumentLimits;
+import com.agentshield.inspection.ArgumentPreviewBuilder;
 import com.agentshield.inspection.ContentInspector;
-import com.agentshield.inspection.FindingCategory;
 import com.agentshield.inspection.InspectionReasons;
 import com.agentshield.inspection.InspectionResult;
 import com.agentshield.inspection.InspectionVerdict;
@@ -82,15 +82,18 @@ public class GatewayService {
     private final DecisionTokenService decisionTokenService;
     private final ArgumentLimits argumentLimits;
     private final ContentInspector contentInspector;
+    private final ArgumentPreviewBuilder argumentPreviewBuilder;
 
     @Autowired
     public GatewayService(PermissionEngine permissionEngine, PolicyEngine policyEngine, AuditService auditService,
                           RiskEngineClient riskEngineClient, DecisionEscalator decisionEscalator,
                           RiskAssessmentService riskAssessmentService, ReviewRequestService reviewRequestService,
                           TrajectoryService trajectoryService, DecisionTokenService decisionTokenService,
-                          ArgumentLimits argumentLimits, ContentInspector contentInspector) {
+                          ArgumentLimits argumentLimits, ContentInspector contentInspector,
+                          ArgumentPreviewBuilder argumentPreviewBuilder) {
         this.argumentLimits = argumentLimits;
         this.contentInspector = contentInspector;
+        this.argumentPreviewBuilder = argumentPreviewBuilder;
         this.permissionEngine = permissionEngine;
         this.policyEngine = policyEngine;
         this.auditService = auditService;
@@ -132,7 +135,7 @@ public class GatewayService {
         InspectionResult inspection = contentInspector.inspect(arguments, request.getResource());
         if (inspection.verdict() == InspectionVerdict.DENY) {
             PolicyEvaluationResult denial = inspectionDenial(inspection);
-            auditService.recordEvaluation(request, storedResource(request, inspection), requestId, denial,
+            auditService.recordEvaluation(request, storedResource(request), requestId, denial,
                     authorization, timestamp, null, EscalationSource.INSPECTION, inspection);
             return withInspection(buildResponse(requestId, request, denial, authorization, null, null, null, null,
                     null, timestamp), inspection);
@@ -187,13 +190,15 @@ public class GatewayService {
         //    The Risk Engine's score and tier are passed unchanged. The review row stores the effective
         //    values and the trajectory signal separately. Ownership is the VERIFIED registered agent id,
         //    never the agentId the client claimed, so only that agent can later read or claim the review.
-        //    The review stores the same escalation attribution as the audit row (V11).
+        //    The review stores the same escalation attribution as the audit row (V11), and a redacted preview of
+        //    the arguments for the approver (V17; never fails, never in the audit row or the agent's response).
         UUID reviewRequestId = null;
         if (finalDecision == DecisionType.REVIEW) {
             ReviewRequest reviewRequest = reviewRequestService.createReviewRequest(requestId, request,
                     policyResult.getResourceSensitivity(), riskAssessment.riskScore(), riskAssessment.riskTier(),
                     policyResult.getDecision(), finalResult.getReason(), timestamp, trajectory.orElse(null),
-                    authorization.agentId(), escalatedBy, inspection.findingsOrNull(), argsHash);
+                    authorization.agentId(), escalatedBy, inspection.findingsOrNull(), argsHash,
+                    argumentPreviewBuilder.build(arguments));
             reviewRequestId = reviewRequest.getId();
         }
 
@@ -267,11 +272,12 @@ public class GatewayService {
                 .build();
     }
 
-    /** The resource to audit: unchanged, unless inspection found a secret in it, which is then redacted. */
-    private String storedResource(EvaluationRequest request, InspectionResult inspection) {
-        boolean secretInResource = inspection.findings().stream()
-                .anyMatch(f -> f.category() == FindingCategory.SECRET && "resource".equals(f.location()));
-        return secretInResource ? contentInspector.redactSecrets(request.getResource()) : request.getResource();
+    /**
+     * The resource to audit for a request denied for a secret: any secret in it is redacted. This does not depend on the
+     * recorded findings, which are capped and can all come from the arguments.
+     */
+    private String storedResource(EvaluationRequest request) {
+        return contentInspector.redactSecrets(request.getResource());
     }
 
     private static EvaluationResponse withInspection(EvaluationResponse response, InspectionResult inspection) {

@@ -2,12 +2,13 @@
  * Planning for the CheckpointStream: which audit rows are shown as dots, which of them animate,
  * and the text alternative that summarises new arrivals. Pure; tested in stream.test.ts.
  */
-import type { AuditLogResponse, DecisionType } from "@/types/api";
+import { decisionView, type DecisionView, type OutputCheckFields } from "@/lib/activity/decision-view";
+import type { AuditLogResponse } from "@/types/api";
 import { GATE_INDEX, GATE_LABELS, GATES, gateFor, type Gate } from "./gates";
 
 export type StreamRow = Pick<
   AuditLogResponse,
-  "requestId" | "timestamp" | "decision" | "authorizationResult" | "escalatedBy" | "agentId" | "tool" | "action" | "resource"
+  "requestId" | "timestamp" | "decision" | "authorizationResult" | "escalatedBy" | "agentId" | "tool" | "action" | "resource" | "authorizationReason"
 >;
 
 export interface StreamLimits {
@@ -81,8 +82,10 @@ export function dotsByGate(dots: readonly StreamDot[]): Record<Gate, StreamDot[]
   return columns;
 }
 
-/** Plain-language outcome for one row, e.g. "denied at Policy" or "allowed". */
-export function outcomePhrase(decision: DecisionType, gate: Gate): string {
+/** Plain-language outcome for one row, e.g. "denied at Policy", "allowed" or "output redacted". */
+export function outcomePhrase(decision: DecisionView, gate: Gate): string {
+  if (decision === "REDACTED") return "output redacted";
+  if (decision === "WITHHELD") return "output withheld";
   if (gate === "PASSED" || decision === "ALLOW") return "allowed";
   const verb = decision === "REVIEW" ? "held for review" : "denied";
   return `${verb} at ${GATE_LABELS[gate]}`;
@@ -90,16 +93,17 @@ export function outcomePhrase(decision: DecisionType, gate: Gate): string {
 
 /**
  * Text alternative for a batch of arrivals, e.g. "3 new: 2 allowed, 1 denied at Policy".
- * Allowed first, then held for review, then denied; each in pipeline order. Empty input gives "".
+ * Allowed first, then held for review, then denied, each in pipeline order; then output checks. Empty input gives "".
  */
-export function summarizeArrivals(rows: readonly Pick<StreamRow, "decision" | "authorizationResult" | "escalatedBy">[]): string {
+export function summarizeArrivals(rows: readonly Pick<StreamRow, "decision" | "authorizationResult" | "escalatedBy" | keyof OutputCheckFields>[]): string {
   if (rows.length === 0) return "";
   const counts = new Map<string, { count: number; rank: number }>();
-  const decisionRank: Record<DecisionType, number> = { ALLOW: 0, REVIEW: 1, DENY: 2 };
+  const decisionRank: Record<DecisionView, number> = { ALLOW: 0, REVIEW: 1, DENY: 2, REDACTED: 3, WITHHELD: 4 };
   for (const row of rows) {
     const gate = gateFor(row);
-    const phrase = outcomePhrase(row.decision, gate);
-    const rank = decisionRank[gate === "PASSED" ? "ALLOW" : row.decision] * 10 + GATE_INDEX[gate];
+    const view = decisionView(row);
+    const phrase = outcomePhrase(view, gate);
+    const rank = decisionRank[gate === "PASSED" ? "ALLOW" : view] * 10 + GATE_INDEX[gate];
     const entry = counts.get(phrase) ?? { count: 0, rank };
     entry.count += 1;
     counts.set(phrase, entry);

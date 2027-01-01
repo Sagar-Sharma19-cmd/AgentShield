@@ -116,6 +116,8 @@ describe("timelineStatus (step status mapping)", () => {
     ["REJECTED", review({ status: "REJECTED", reviewer: "Asha" }), "rejected", "Rejected by Asha"],
     ["BLOCKED", null, "blocked", "Blocked"],
     ["EXPIRED", review({ expired: true }), "expired", "Expired"],
+    ["REDACTED", null, "redacted", "Redacted"],
+    ["WITHHELD", null, "withheld", "Withheld"],
     ["SKIPPED", null, "pending", "Not run"],
     ["NOT_STARTED", null, "pending", "Not started"],
   ];

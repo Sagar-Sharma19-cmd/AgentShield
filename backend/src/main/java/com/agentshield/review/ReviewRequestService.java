@@ -5,6 +5,7 @@ import com.agentshield.dto.EvaluationRequest;
 import com.agentshield.exception.ConflictException;
 import com.agentshield.exception.InvalidReviewStateException;
 import com.agentshield.exception.ResourceNotFoundException;
+import com.agentshield.inspection.ArgumentPreview;
 import com.agentshield.inspection.Finding;
 import com.agentshield.model.DecisionType;
 import com.agentshield.model.EscalationSource;
@@ -139,6 +140,21 @@ public class ReviewRequestService {
                                               TrajectoryEvaluation trajectory, UUID registeredAgentId,
                                               EscalationSource escalatedBy, List<Finding> inspectionFindings,
                                               String argsSha256) {
+        return createReviewRequest(requestId, request, resourceSensitivity, riskScore, riskTier, originalDecision,
+                reason, timestamp, trajectory, registeredAgentId, escalatedBy, inspectionFindings, argsSha256, null);
+    }
+
+    /**
+     * As above, plus the REDACTED, size-limited preview of the arguments for the approver (V17). It is display only:
+     * the claim still binds the exact arguments through {@code argsSha256}. Null means not recorded.
+     */
+    @Transactional
+    public ReviewRequest createReviewRequest(UUID requestId, EvaluationRequest request,
+                                              ResourceSensitivity resourceSensitivity, int riskScore, RiskTier riskTier,
+                                              DecisionType originalDecision, String reason, Instant timestamp,
+                                              TrajectoryEvaluation trajectory, UUID registeredAgentId,
+                                              EscalationSource escalatedBy, List<Finding> inspectionFindings,
+                                              String argsSha256, ArgumentPreview argumentsPreview) {
         return reviewRequestRepository.findByRequestId(requestId)
                 .orElseGet(() -> {
                     ReviewRequest reviewRequest = ReviewRequest.builder()
@@ -163,6 +179,7 @@ public class ReviewRequestService {
                             .escalatedBy(escalatedBy)
                             .inspectionFindings(inspectionFindings)
                             .argsSha256(argsSha256)
+                            .argumentsPreview(argumentsPreview)
                             .expiresAt(timestamp.plus(ttl))
                             .build();
                     return reviewRequestRepository.save(reviewRequest);

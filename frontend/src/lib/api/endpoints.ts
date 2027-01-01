@@ -19,6 +19,7 @@ import type {
   PermissionCreateRequest,
   PermissionResponse,
   ReviewDecisionBody,
+  ReviewDetailResponse,
   ReviewRequestResponse,
   ReviewStatus,
   ToolCreateRequest,
@@ -115,7 +116,7 @@ export const reviewsApi = {
     }),
 
   get: (id: string, { adminKey }: AdminAuth) =>
-    apiRequest<ReviewRequestResponse>(`/reviews/${id}`, {
+    apiRequest<ReviewDetailResponse>(`/reviews/${id}`, {
       auth: consoleAuth(adminKey),
     }),
 

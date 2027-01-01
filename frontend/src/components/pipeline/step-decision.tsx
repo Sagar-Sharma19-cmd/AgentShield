@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Check, Timer, UserRound, X } from "lucide-react";
 import { RoleGate } from "@/components/auth/role-gate";
+import { ReviewContentPreview } from "@/components/reviews/content-preview";
 import { useNow } from "@/components/reviews/use-review-clock";
 import { Button } from "@/components/ui/button";
 import {
@@ -135,6 +136,17 @@ export function StepDecision({ step, now }: { step: RunStep; now: number }) {
                   : "The guard can then claim the approval once and run exactly this command. This is final."}
               </AlertDialogDescription>
             </AlertDialogHeader>
+
+            {confirming !== null ? (
+              <section aria-labelledby={`${fieldId}-content`} className="flex min-w-0 flex-col gap-2">
+                <h3 id={`${fieldId}-content`} className="text-sm font-medium">
+                  What will be sent
+                </h3>
+                <div className="max-h-[40vh] overflow-y-auto" tabIndex={0} role="region" aria-labelledby={`${fieldId}-content`}>
+                  <ReviewContentPreview reviewId={review.id} />
+                </div>
+              </section>
+            ) : null}
 
             {sessionName === null ? (
               <div className="flex flex-col gap-1.5">

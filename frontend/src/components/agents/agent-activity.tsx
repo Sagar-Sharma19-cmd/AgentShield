@@ -63,8 +63,8 @@ export function AgentActivity({ agentName }: { agentName: string }) {
                   className="flex flex-col gap-1 px-3 py-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:flex-row sm:items-center sm:gap-3"
                 >
                   <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-                    <DecisionIcon decision={item.decision} />
-                    <span className="sr-only">{DECISION_MARKS[item.decision].label}: </span>
+                    <DecisionIcon decision={item.view} />
+                    <span className="sr-only">{DECISION_MARKS[item.view].label}: </span>
                     <span className="shrink-0 font-medium">{ACTION_LABELS[item.action]}</span>
                     <span className="truncate font-mono text-xs text-muted-foreground" title={`${item.tool} · ${item.resource}`}>
                       {item.tool} · {item.resource}

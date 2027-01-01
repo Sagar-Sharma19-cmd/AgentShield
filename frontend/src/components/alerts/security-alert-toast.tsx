@@ -12,9 +12,11 @@ export function alertDetailHref(requestId: string): string {
   return `/activity?request=${encodeURIComponent(requestId)}`;
 }
 
-const HEADLINE: Record<SecurityAlert["decision"], string> = {
+const HEADLINE: Record<SecurityAlert["view"], string> = {
   DENY: "Request denied",
   REVIEW: "Human review required",
+  REDACTED: "Tool output redacted",
+  WITHHELD: "Tool output withheld",
 };
 
 /**
@@ -28,12 +30,12 @@ export function SecurityAlertToast({ alert, onDismiss }: { alert: SecurityAlert;
   return (
     <div className="flex w-[min(92vw,22rem)] flex-col gap-2 rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg">
       <div className="flex items-center justify-between gap-3">
-        <DecisionBadge decision={alert.decision} />
+        <DecisionBadge decision={alert.view} />
         <time dateTime={alert.timestamp} className="font-mono text-xs tabular-nums text-muted-foreground">
           {formatTimestamp(alert.timestamp)}
         </time>
       </div>
-      <p className="text-sm font-medium">{HEADLINE[alert.decision]}</p>
+      <p className="text-sm font-medium">{HEADLINE[alert.view]}</p>
       <p className="truncate text-xs text-muted-foreground">
         <span className="font-mono">{agent}</span> · {actionLabel}
         {alert.tool ? <> · <span className="font-mono">{alert.tool}</span></> : null}

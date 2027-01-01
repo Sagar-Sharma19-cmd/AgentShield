@@ -6,16 +6,22 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /**
  * Content inspection (Phase V13): looks at what an agent is about to send to a tool, not only which tool,
  * action and resource. Walks every string (and number, and object key) of the arguments plus the resource, runs
  * each enabled detector, and returns redacted findings with the strictest verdict: any SECRET is DENY, any PII or
- * PROMPT_INJECTION is REVIEW, otherwise CLEAN.
+ * PROMPT_INJECTION is REVIEW, otherwise CLEAN. A string can itself be JSON text or source code, so each one is scanned
+ * as it is and with its escape sequences decoded ({@link JsonEscapes}).
  *
  * Configuration: {@code agentshield.inspection.enabled} (default true) and
  * {@code agentshield.inspection.<detector>.enabled} (default true) for each detector name in {@link #allDetectors()}.
@@ -90,16 +96,39 @@ public class ContentInspector {
 
     /**
      * Inspects free text (tool output). Returns the verdict, the findings at {@code location}, and the content with
-     * every finding span replaced by {@code [REDACTED:<TYPE>]}. With inspection disabled the content is returned
-     * unchanged with a CLEAN verdict.
+     * every finding span replaced by {@code [REDACTED:<TYPE>]}. An instruction-override phrase is redacted to the end of
+     * its sentence or line ({@link InjectionSpans}); the verdict and the findings describe what was detected, before
+     * that widening. Escape sequences are seen through ({@link JsonEscapes}), and valid JSON stays valid. With inspection
+     * disabled the content is returned unchanged with a CLEAN verdict.
      */
     public TextInspection inspectText(String content, String location) {
         if (!enabled || content == null || content.isEmpty()) {
             return new TextInspection(InspectionVerdict.CLEAN, List.of(), 0, content);
         }
         Collector collector = new Collector();
-        List<Detection> spans = collector.scan(content, null, location);
-        return new TextInspection(collector.verdict, collector.findings, collector.total, redact(content, spans));
+        List<JsonEscapes> views = JsonEscapes.views(content);
+        List<Detection> spans = collector.scan(content, null, location, views);
+        return new TextInspection(collector.verdict, collector.findings, collector.total,
+                redact(content, keepEscapesWhole(content, InjectionSpans.widen(content, spans), views)));
+    }
+
+    /**
+     * In JSON text a match can begin or end inside an escape sequence: in {@code "\nbob@example.com"} the address
+     * is matched from the n. Redacting from there would leave a lone backslash and invalid JSON, so a span is moved to
+     * whole escape sequences, and the backslashes directly before it are redacted with it.
+     */
+    private static List<Detection> keepEscapesWhole(String content, List<Detection> spans, List<JsonEscapes> views) {
+        return spans.stream().map(original -> {
+            Detection span = original;
+            for (JsonEscapes view : views) {
+                span = view.align(span);
+            }
+            int start = span.start();
+            while (start > 0 && content.charAt(start - 1) == '\\') {
+                start--;
+            }
+            return start == span.start() ? span : new Detection(span.type(), start, span.end());
+        }).toList();
     }
 
     /** The text with only its SECRET spans replaced by [REDACTED:TYPE] (used to audit a resource that held a secret). */
@@ -107,13 +136,17 @@ public class ContentInspector {
         if (text == null || text.isEmpty()) {
             return text;
         }
+        List<JsonEscapes> views = JsonEscapes.views(text);
         List<Detection> spans = new ArrayList<>();
         for (Detector detector : detectors) {
             if (detector.category() == FindingCategory.SECRET) {
                 spans.addAll(detector.detect(text, null));
+                for (JsonEscapes view : views) {
+                    view.detect(detector, null).forEach(match -> spans.add(view.inOriginal(match)));
+                }
             }
         }
-        return redact(text, spans);
+        return redact(text, spans.isEmpty() ? spans : keepEscapesWhole(text, spans, views));
     }
 
     private void walk(JsonNode node, String path, String key, Collector collector) {
@@ -126,12 +159,7 @@ public class ContentInspector {
             collector.scan(node.asText(), key, path);
         } else if (node.isArray()) {
             for (int i = 0; i < node.size(); i++) {
-                // In an argv-style list, "--password" makes the next element the password's value.
-                String flag = null;
-                if (i > 0 && node.get(i - 1).isTextual() && FLAG.matcher(node.get(i - 1).textValue()).matches()) {
-                    flag = node.get(i - 1).textValue();
-                }
-                walk(node.get(i), path + "[" + i + "]", flag, collector);
+                walk(node.get(i), path + "[" + i + "]", precedingFlag(node, i), collector);
             }
         } else if (node.isObject()) {
             int index = 0;
@@ -142,12 +170,25 @@ public class ContentInspector {
                 String name = field.getKey();
                 // A field name can itself be sensitive: inspect it, and never put a sensitive name into a path.
                 boolean nameHasFindings = !collector.scan(name, null, path + " (field name #" + index + ")").isEmpty();
-                String segment = !nameHasFindings && SIMPLE_KEY.matcher(name).matches()
+                String segment = !nameHasFindings && isSimpleKey(name)
                         ? "." + name
                         : ".<field #" + index + ">";
                 walk(field.getValue(), shorten(path + segment), name, collector);
             }
         }
+    }
+
+    /** In an argv-style list, "--password" makes the next element the password's value. Null when there is no flag. */
+    static String precedingFlag(JsonNode array, int index) {
+        if (index == 0 || !array.get(index - 1).isTextual()) {
+            return null;
+        }
+        String previous = array.get(index - 1).textValue();
+        return FLAG.matcher(previous).matches() ? previous : null;
+    }
+
+    static boolean isSimpleKey(String name) {
+        return SIMPLE_KEY.matcher(name).matches();
     }
 
     private static String shorten(String location) {
@@ -194,7 +235,49 @@ public class ContentInspector {
             return length + " hidden character" + (length == 1 ? "" : "s");
         }
         int headEnd = value.offsetByCodePoints(0, Math.min(4, length));
-        return value.substring(0, headEnd) + "… (" + length + " chars)";
+        return storable(value.substring(0, headEnd)) + "… (" + length + " chars)";
+    }
+
+    /** PostgreSQL's jsonb rejects NUL and unpaired surrogates, so they become visible stand-ins. */
+    static String storable(String text) {
+        StringBuilder out = null;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            boolean pair = Character.isHighSurrogate(c) && i + 1 < text.length()
+                    && Character.isLowSurrogate(text.charAt(i + 1));
+            if (pair) {
+                i++;
+            } else if (c == 0 || Character.isSurrogate(c)) {
+                if (out == null) {
+                    out = new StringBuilder(text);
+                }
+                out.setCharAt(i, c == 0 ? '\u2400' : '\uFFFD');
+            }
+        }
+        return out == null ? text : out.toString();
+    }
+
+    /** One finding before it is redacted: its span in the scanned text and the value the detector saw. */
+    private record Match(Detection span, FindingCategory category, String value) {
+    }
+
+    /**
+     * The matches to report. One value can be found twice, from its middle in the original text and completely in a
+     * decoded view, so of overlapping matches of one type only the first is reported. All of them are redacted.
+     */
+    private static List<Match> withoutRepeats(List<Match> matches) {
+        List<Match> sorted = new ArrayList<>(matches);
+        sorted.sort(Comparator.comparingInt((Match m) -> m.span().start()).thenComparing(m -> -m.span().end()));
+        Map<String, Integer> reached = new HashMap<>();
+        Set<Match> repeats = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Match match : sorted) {
+            String type = match.span().type();
+            if (match.span().start() < reached.getOrDefault(type, -1)) {
+                repeats.add(match);
+            }
+            reached.merge(type, match.span().end(), Math::max);
+        }
+        return matches.stream().filter(match -> !repeats.contains(match)).toList();
     }
 
     /** Accumulates findings and the strictest verdict for one inspection. */
@@ -203,34 +286,58 @@ public class ContentInspector {
         private InspectionVerdict verdict = InspectionVerdict.CLEAN;
         private int total;
 
-        /** Runs every detector over one string and records its findings at {@code location}. */
+        /** Runs every detector over one string, as it is and with its JSON escapes decoded, and records its findings at {@code location}. */
         List<Detection> scan(String text, String key, String location) {
+            return text == null ? List.of() : scan(text, key, location, JsonEscapes.views(text));
+        }
+
+        /** The same with the string's decoded {@code views} given. The spans are always spans of {@code text}. */
+        List<Detection> scan(String text, String key, String location, List<JsonEscapes> views) {
             if (text == null || text.isEmpty()) {
                 return List.of();
             }
-            List<Detection> kept = new ArrayList<>();
-            List<FindingCategory> categories = new ArrayList<>();
+            List<Match> matches = new ArrayList<>();
+            // Start to end of the kept spans that no other one contains, so the lookup stays fast with many findings.
+            TreeMap<Integer, Integer> covered = new TreeMap<>();
+            // Detector by detector, secrets first: a secret found only in a decoded view must not be skipped because an
+            // address found in the original text surrounds it.
             for (Detector detector : detectors) {
-                for (Detection detection : detector.detect(text, key)) {
-                    boolean contained = kept.stream()
-                            .anyMatch(k -> k.start() <= detection.start() && detection.end() <= k.end());
-                    if (!contained) {
-                        kept.add(detection);
-                        categories.add(detector.category());
+                for (Detection found : detector.detect(text, key)) {
+                    keep(found, detector.category(), text.substring(found.start(), found.end()), covered, matches);
+                }
+                for (JsonEscapes view : views) {
+                    for (Detection found : view.detect(detector, key)) {
+                        keep(view.inOriginal(found), detector.category(),
+                                view.text().substring(found.start(), found.end()), covered, matches);
                     }
                 }
             }
-            for (int i = 0; i < kept.size(); i++) {
-                Detection d = kept.get(i);
-                FindingCategory category = categories.get(i);
+            for (Match match : views.isEmpty() ? matches : withoutRepeats(matches)) {
                 total++;
-                verdict = verdict.max(category.verdict());
+                verdict = verdict.max(match.category().verdict());
                 if (findings.size() < MAX_FINDINGS) {
-                    findings.add(new Finding(category, d.type(), shorten(location),
-                            preview(category, d.type(), text.substring(d.start(), d.end()))));
+                    String type = match.span().type();
+                    findings.add(new Finding(match.category(), type, shorten(location),
+                            preview(match.category(), type, match.value())));
                 }
             }
-            return kept;
+            return matches.stream().map(Match::span).toList();
+        }
+
+        /** Keeps a match unless one kept before contains it. */
+        private static void keep(Detection span, FindingCategory category, String value,
+                                 TreeMap<Integer, Integer> covered, List<Match> matches) {
+            Map.Entry<Integer, Integer> before = covered.floorEntry(span.start());
+            if (before != null && before.getValue() >= span.end()) {
+                return;
+            }
+            Map.Entry<Integer, Integer> inside = covered.ceilingEntry(span.start());
+            while (inside != null && inside.getValue() <= span.end()) {
+                covered.remove(inside.getKey());
+                inside = covered.higherEntry(span.start());
+            }
+            covered.put(span.start(), span.end());
+            matches.add(new Match(span, category, value));
         }
     }
 }

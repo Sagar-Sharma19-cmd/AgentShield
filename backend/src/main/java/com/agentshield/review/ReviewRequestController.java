@@ -4,6 +4,7 @@ import com.agentshield.adminaudit.AdminAction;
 import com.agentshield.adminaudit.AdminAuditService;
 import com.agentshield.dto.ApproveReviewRequest;
 import com.agentshield.dto.RejectReviewRequest;
+import com.agentshield.dto.ReviewDetailResponse;
 import com.agentshield.dto.ReviewRequestResponse;
 import com.agentshield.exception.FieldValidationException;
 import com.agentshield.model.ReviewStatus;
@@ -42,9 +43,11 @@ public class ReviewRequestController {
         this.adminAudit = adminAudit;
     }
 
+    /** The only response with the redacted content preview (V17). Any signed-in operator or the admin key. */
     @GetMapping("/{id}")
-    public ResponseEntity<ReviewRequestResponse> getReview(@PathVariable UUID id) {
-        return ResponseEntity.ok(toResponse(reviewRequestService.getReviewRequest(id)));
+    public ResponseEntity<ReviewDetailResponse> getReview(@PathVariable UUID id) {
+        return ResponseEntity.ok(ReviewDetailResponse.from(reviewRequestService.getReviewRequest(id),
+                reviewRequestService.now()));
     }
 
     @GetMapping

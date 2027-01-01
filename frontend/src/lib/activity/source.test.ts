@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ContentFinding } from "@/types/api";
 import { groupRuns, MCP_SESSION_PATTERN, realRunSource, runKindOf, runTitle, stepStatusText } from "@/lib/pipeline/runs";
-import { APPROVAL_CLAIMED_LABEL, effectiveScore, isApprovalClaim, isOutputCheck, outputCheckSummary, SESSION_SOURCE_LABELS, sessionSource } from "./source";
+import { APPROVAL_CLAIMED_LABEL, effectiveScore, isApprovalClaim, outputCheckSummary, SESSION_SOURCE_LABELS, sessionSource } from "./source";
 
 const MCP = "mcp-0123456789ab";
 
@@ -58,19 +58,13 @@ describe("MCP proxy sessions as runs", () => {
 describe("output checks", () => {
   const finding = (type: string): ContentFinding => ({ category: "SECRET", type, location: "content", preview: "AKIA… (20 chars)" });
 
-  it("recognises output-inspection rows by their resource", () => {
-    expect(isOutputCheck("output:filesystem")).toBe(true);
-    expect(isOutputCheck("config/output:x")).toBe(false);
-    expect(isOutputCheck("notes/plan.md")).toBe(false);
-  });
-
   it("summarises the verdict and the distinct finding types", () => {
     expect(outputCheckSummary({ inspectionVerdict: "CLEAN", inspectionFindings: [] })).toBe("Clean");
     expect(outputCheckSummary({ inspectionVerdict: "DENY", inspectionFindings: [finding("AWS_ACCESS_KEY"), finding("AWS_ACCESS_KEY")] })).toBe(
-      "Deny · AWS access key",
+      "Withheld · AWS access key",
     );
     expect(outputCheckSummary({ inspectionVerdict: "REVIEW", inspectionFindings: [finding("EMAIL"), finding("CREDIT_CARD")] })).toBe(
-      "Review · Email address, Payment card number",
+      "Redacted · Email address, Payment card number",
     );
     expect(outputCheckSummary({ inspectionVerdict: null })).toBe("Not inspected");
     expect(outputCheckSummary({})).toBe("Not inspected");

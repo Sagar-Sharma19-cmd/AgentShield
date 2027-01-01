@@ -237,3 +237,17 @@ describe("refreshReviewWorkspace", () => {
     expect(queryClient.getQueryState(grantsKey)?.isInvalidated).toBe(false);
   });
 });
+
+describe("content preview (V17)", () => {
+  const argumentsPreview = { status: "AVAILABLE", entries: [], truncated: false, hiddenCharacters: 0, hiddenEntries: 0 } as const;
+
+  it("keeps the loaded preview when an action response, which never carries it, updates the detail", async () => {
+    const queryClient = makeClient();
+    const key = reviewKeys.detail(REVIEW_ID);
+    queryClient.setQueryData(key, { ...makeReview("PENDING"), argumentsPreview });
+    const api = { start: vi.fn().mockResolvedValue(makeReview("IN_REVIEW")), approve: vi.fn(), reject: vi.fn() };
+    const options = reviewActionMutationOptions({ adminKey: "test-key", queryClient, api, notify: makeNotify() });
+    await queryClient.getMutationCache().build(queryClient, options).execute({ id: REVIEW_ID, action: "start", from: "PENDING" });
+    expect(queryClient.getQueryData(key)).toMatchObject({ status: "IN_REVIEW", argumentsPreview });
+  });
+});
