@@ -1,0 +1,67 @@
+name: Python Clients CI
+
+# The Python SDK, the CI guard and the MCP proxy. They are tested together because the guard and the proxy use the SDK.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'mcp-proxy/**'
+      - 'sdk/python/**'
+      - 'guard/**'
+      - 'demo-workspace/**'
+      - '.github/workflows/python-clients-ci.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'mcp-proxy/**'
+      - 'sdk/python/**'
+      - 'guard/**'
+      - 'demo-workspace/**'
+      - '.github/workflows/python-clients-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: SDK, Guard & MCP Proxy Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: |
+            sdk/python/pyproject.toml
+            guard/pyproject.toml
+            mcp-proxy/pyproject.toml
+
+      # For the end-to-end test, which runs the real filesystem MCP server through npx.
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e sdk/python -e guard -e 'mcp-proxy[test]'
+
+      # Separate runs: each folder has its own "tests" package. -rs prints why a test was skipped; the test that starts
+      # the real GitHub MCP server image is skipped here, because the image is not pulled.
+      - name: SDK tests
+        run: python -m pytest -v -rs sdk/python
+
+      - name: Guard tests
+        if: ${{ !cancelled() }}
+        run: python -m pytest -v -rs guard
+
+      - name: MCP proxy tests
+        if: ${{ !cancelled() }}
+        run: python -m pytest -v -rs mcp-proxy

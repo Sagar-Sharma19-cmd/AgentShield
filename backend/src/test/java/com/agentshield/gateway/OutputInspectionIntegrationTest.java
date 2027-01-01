@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -69,6 +70,8 @@ class OutputInspectionIntegrationTest extends AbstractTrajectoryGatewayTest {
         assertEquals(EscalationSource.INSPECTION, audit.getEscalatedBy());
         assertEquals(InspectionVerdict.DENY, audit.getInspectionVerdict());
         assertEquals(1, audit.getInspectionFindings().size());
+        // The console recognises output checks by this text (frontend/src/lib/activity/decision-view.ts).
+        assertTrue(audit.getAuthorizationReason().startsWith("Output inspection by"));
     }
 
     @Test

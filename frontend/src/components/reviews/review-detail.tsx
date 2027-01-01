@@ -18,7 +18,8 @@ import { resolveAgentLookup, type AgentLookup, type ConfirmableAction } from "@/
 import { resolvedSignal } from "@/lib/reviews/signal";
 import { REVIEW_TAB_LABELS, buildWorkspaceHref, tabFor, type ReviewTab } from "@/lib/reviews/tabs";
 import { trajectoryEvidence } from "@/lib/trajectory/model";
-import type { ReviewRequestResponse } from "@/types/api";
+import type { ReviewDetailResponse, ReviewRequestResponse } from "@/types/api";
+import { ContentPreview } from "./content-preview";
 import { ExpiryCountdown } from "./expiry-countdown";
 import { ReviewActions } from "./review-actions";
 import { GrantSection, RequestFacts } from "./review-detail-sections";
@@ -40,7 +41,7 @@ export interface ReviewDetailProps {
 
 /**
  * Full review, fetched by id so a deep link, or a review that changed since the queue loaded, shows the
- * current state. Header, why it needs review (decision path), timeline, actions, request facts.
+ * current state. Header, why it needs review (decision path), timeline, what will be sent, actions, request facts.
  */
 export function ReviewDetail({ reviewId, ...props }: ReviewDetailProps) {
   const query = useReview(reviewId);
@@ -59,7 +60,7 @@ function ReviewDetailBody({
   requestedConfirm,
   onConfirmHandled,
   renderTitle,
-}: Omit<ReviewDetailProps, "reviewId"> & { review: ReviewRequestResponse }) {
+}: Omit<ReviewDetailProps, "reviewId"> & { review: ReviewDetailResponse }) {
   const agent = resolveAgentLookup(agentLookup, review.agentId);
   const agentName = agent.kind === "found" ? agent.agent.name : null;
   const expired = isEffectivelyExpired(review, now);
@@ -135,6 +136,13 @@ function ReviewDetailBody({
           Timeline
         </h3>
         <ReviewTimeline review={review} now={now} />
+      </section>
+
+      <section aria-labelledby="review-content-heading" className="flex flex-col gap-3">
+        <h3 id="review-content-heading" className="text-sm font-medium">
+          What will be sent
+        </h3>
+        <ContentPreview preview={review.argumentsPreview} />
       </section>
 
       <ReviewActions review={review} now={now} requestedConfirm={requestedConfirm} onConfirmHandled={onConfirmHandled} />

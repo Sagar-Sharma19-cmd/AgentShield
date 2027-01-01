@@ -34,7 +34,7 @@ public class GenericSecretDetector implements Detector {
     @Override
     public List<Detection> detect(String text, String key) {
         List<Detection> found = new ArrayList<>();
-        if (key != null && key.length() <= 128 && KEY.matcher(key).matches()) {
+        if (key != null && isSecretName(key)) {
             String value = text.trim();
             if (looksSecret(value)) {
                 int start = text.indexOf(value);
@@ -49,6 +49,10 @@ public class GenericSecretDetector implements Detector {
             }
         }
         return found;
+    }
+
+    static boolean isSecretName(String key) {
+        return key.length() <= 128 && KEY.matcher(key).matches();
     }
 
     static boolean looksSecret(String value) {

@@ -8,7 +8,7 @@ import { SectionEmpty, SectionError } from "@/components/dashboard/section-state
 import { Skeleton } from "@/components/ui/skeleton";
 import { funnel, GATE_INDEX, gateFor, type Gate } from "@/lib/checkpoint/gates";
 import { toPercent } from "@/lib/dashboard/metrics";
-import { DECISION_LABELS } from "@/lib/labels";
+import { DECISION_VIEW_LABELS, decisionView } from "@/lib/activity/decision-view";
 import { useRecentEvaluations } from "@/lib/queries/dashboard";
 import { cn } from "@/lib/utils";
 import type { AuditLogResponse, DecisionType } from "@/types/api";
@@ -194,7 +194,7 @@ function Dot({ dot, reduced, onActive }: { dot: PlacedDot; reduced: boolean; onA
   const { row, column, lane, nudge, order } = dot;
   const left = `calc(${columnCenter(column)}% + ${nudge}px - ${DOT / 2}px)`;
   const top = `calc(50% + ${(lane - (LANES - 1) / 2) * (DOT + 6)}px - ${DOT / 2}px)`;
-  const label = `${DECISION_LABELS[row.decision]}: ${row.action} ${row.tool} by ${row.agentId}, decided at ${gateName(dot)}. Open in Activity.`;
+  const label = `${DECISION_VIEW_LABELS[decisionView(row)]}: ${row.action} ${row.tool} by ${row.agentId}, decided at ${gateName(dot)}. Open in Activity.`;
 
   return (
     <motion.li
@@ -213,7 +213,7 @@ function Dot({ dot, reduced, onActive }: { dot: PlacedDot; reduced: boolean; onA
         className="relative block rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
         style={{ width: DOT, height: DOT }}
       >
-        {row.decision === "REVIEW" && !reduced ? (
+        {decisionView(row) === "REVIEW" && !reduced ? (
           <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-warning opacity-60 motion-reduce:hidden" />
         ) : null}
         {row.decision === "DENY" && !reduced ? (
@@ -252,7 +252,7 @@ function DotTooltip({ dot }: { dot: PlacedDot }) {
     >
       <p className="flex items-center gap-1.5 font-semibold">
         <span aria-hidden="true" className={cn("size-2 rounded-full", DOT_TONE[row.decision])} />
-        {DECISION_LABELS[row.decision]} · {gateName(dot)}
+        {DECISION_VIEW_LABELS[decisionView(row)]} · {gateName(dot)}
       </p>
       <dl className="mt-2 grid grid-cols-[4rem_minmax(0,1fr)] gap-x-2 gap-y-1">
         <dt className="text-muted-foreground">Agent</dt>

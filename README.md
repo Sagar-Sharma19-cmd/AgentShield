@@ -207,7 +207,7 @@ Setup, configuration and limits: [`docs/mcp-proxy.md`](docs/mcp-proxy.md#github)
 | E1 | ✅ Complete | Signed one-time decision tokens (HS256) on ALLOW and claimed approvals, `POST /api/v1/gateway/decisions/redeem`, shared Python SDK (`sdk/python`) and a real command guard (`guard/`) that runs a command only after redeem. Still cooperative: a command run without the guard is not stopped |
 | E2 | ✅ Complete | Real Jenkins pipeline (`Jenkinsfile`, `ci/jenkins/`): build, test, push to a local registry (human review), deploy staging and smoke test, each command run through `agentshield-guard`; ATTACK parameter shows a policy DENY. Console CI/CD page shows real runs |
 | M1 | ✅ Complete | MCP proxy (`mcp-proxy/`): a stdio MCP server that puts the official filesystem MCP server behind AgentShield for Claude Code / Claude Desktop. Path canonicalization, evaluate, review wait and claim, redeem, then output inspection; fails closed. Console labels `mcp-` sessions "MCP proxy". See `docs/mcp-proxy.md`. Cooperative, like the guard |
-| M2 | 🟡 Built, not yet run against the real GitHub API | GitHub through the MCP proxy: the official GitHub MCP server, limited to one repository. Reads are allowed, writes wait for approval, delete and merge are denied. Tested with a fake GitHub server. See [GitHub demo](#github-demo-through-the-mcp-proxy). Cooperative |
+| M2 | 🟡 Built, partly verified on the real GitHub API | GitHub through the MCP proxy: the official GitHub MCP server, limited to one repository. Reads are allowed, writes wait for approval, delete and merge are denied. On the real API, list issues, create issue with approval, `.env` read denied and delete denied were verified (1 Jan 2027); the other tools only with a fake server. See [GitHub demo](#github-demo-through-the-mcp-proxy). Cooperative |
 | P1 | ✅ Complete | Policies as code: versioned YAML policies in the database (V15), admin API to draft, dry-run, activate and roll back without a restart, guard-rail invariants, fail-safe bundled default, policy version and rule id on every audit row. Seed version 1 = the original rules. See `docs/policies.md`. No console UI yet |
 | L1 | ✅ Complete | Operator login: accounts with roles (Viewer, Reviewer, Admin), server-side sessions with CSRF protection, one-time first-admin setup, hash-chained admin log (V16). See `docs/operator-login.md` |
 | Phase 7 | ✅ Complete | Full local stack with Docker Compose: PostgreSQL, risk engine, backend and console, with health checks. Local use only, not a production deployment |
@@ -324,6 +324,7 @@ All development follows a feature-branch workflow off `main`:
 3. Automated GitHub Actions run path-filtered CI checks:
    - **Backend CI (`backend-ci.yml`)**: Triggered on `backend/**` changes; runs Java 17 / Maven build and unit tests (`mvn clean test package`).
    - **Risk Engine CI (`risk-engine-ci.yml`)**: Triggered on `risk-engine/**` changes; runs Python 3.11 / Pytest suite (`pytest`).
+   - **Python Clients CI (`python-clients-ci.yml`)**: Triggered on `mcp-proxy/**`, `sdk/python/**`, `guard/**` and `demo-workspace/**` changes; runs the SDK, guard and MCP proxy tests.
    - **Security Checks (`security-checks.yml`)**: Runs on all PRs; performs open-source secret scanning and vulnerability checks via Trivy.
 4. Merge into `main` after all required status checks pass successfully.
 

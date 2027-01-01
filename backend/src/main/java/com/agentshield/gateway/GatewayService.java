@@ -6,6 +6,7 @@ import com.agentshield.dto.EvaluationResponse;
 import com.agentshield.enforcement.DecisionSource;
 import com.agentshield.enforcement.DecisionTokenService;
 import com.agentshield.inspection.ArgumentLimits;
+import com.agentshield.inspection.ArgumentPreviewBuilder;
 import com.agentshield.inspection.ContentInspector;
 import com.agentshield.inspection.FindingCategory;
 import com.agentshield.inspection.InspectionReasons;
@@ -82,15 +83,18 @@ public class GatewayService {
     private final DecisionTokenService decisionTokenService;
     private final ArgumentLimits argumentLimits;
     private final ContentInspector contentInspector;
+    private final ArgumentPreviewBuilder argumentPreviewBuilder;
 
     @Autowired
     public GatewayService(PermissionEngine permissionEngine, PolicyEngine policyEngine, AuditService auditService,
                           RiskEngineClient riskEngineClient, DecisionEscalator decisionEscalator,
                           RiskAssessmentService riskAssessmentService, ReviewRequestService reviewRequestService,
                           TrajectoryService trajectoryService, DecisionTokenService decisionTokenService,
-                          ArgumentLimits argumentLimits, ContentInspector contentInspector) {
+                          ArgumentLimits argumentLimits, ContentInspector contentInspector,
+                          ArgumentPreviewBuilder argumentPreviewBuilder) {
         this.argumentLimits = argumentLimits;
         this.contentInspector = contentInspector;
+        this.argumentPreviewBuilder = argumentPreviewBuilder;
         this.permissionEngine = permissionEngine;
         this.policyEngine = policyEngine;
         this.auditService = auditService;
@@ -187,13 +191,15 @@ public class GatewayService {
         //    The Risk Engine's score and tier are passed unchanged. The review row stores the effective
         //    values and the trajectory signal separately. Ownership is the VERIFIED registered agent id,
         //    never the agentId the client claimed, so only that agent can later read or claim the review.
-        //    The review stores the same escalation attribution as the audit row (V11).
+        //    The review stores the same escalation attribution as the audit row (V11), and a redacted preview of
+        //    the arguments for the approver (V17; never fails, never in the audit row or the agent's response).
         UUID reviewRequestId = null;
         if (finalDecision == DecisionType.REVIEW) {
             ReviewRequest reviewRequest = reviewRequestService.createReviewRequest(requestId, request,
                     policyResult.getResourceSensitivity(), riskAssessment.riskScore(), riskAssessment.riskTier(),
                     policyResult.getDecision(), finalResult.getReason(), timestamp, trajectory.orElse(null),
-                    authorization.agentId(), escalatedBy, inspection.findingsOrNull(), argsHash);
+                    authorization.agentId(), escalatedBy, inspection.findingsOrNull(), argsHash,
+                    argumentPreviewBuilder.build(arguments));
             reviewRequestId = reviewRequest.getId();
         }
 

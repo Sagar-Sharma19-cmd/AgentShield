@@ -14,6 +14,7 @@ function rows(count: number, overrides: (index: number) => Partial<AuditLogRespo
     tool: "github",
     action: "READ",
     resource: "repo",
+    authorizationReason: "Permitted.",
     ...overrides(index),
   }));
 }
@@ -111,17 +112,19 @@ describe("outcomePhrase", () => {
 });
 
 describe("summarizeArrivals", () => {
+  const request = { tool: "github", resource: "repo", authorizationReason: "Permitted." };
+
   it("is empty for no arrivals", () => {
     expect(summarizeArrivals([])).toBe("");
   });
 
   it("summarises allowed first, then review, then denied in pipeline order", () => {
     const summary = summarizeArrivals([
-      { decision: "DENY", authorizationResult: "AUTHORIZED", escalatedBy: "NONE" },
-      { decision: "ALLOW", authorizationResult: "AUTHORIZED", escalatedBy: "NONE" },
-      { decision: "DENY", authorizationResult: "UNAUTHORIZED", escalatedBy: "NONE" },
-      { decision: "ALLOW", authorizationResult: "AUTHORIZED", escalatedBy: null },
-      { decision: "REVIEW", authorizationResult: "AUTHORIZED", escalatedBy: "RISK_ENGINE" },
+      { ...request, decision: "DENY", authorizationResult: "AUTHORIZED", escalatedBy: "NONE" },
+      { ...request, decision: "ALLOW", authorizationResult: "AUTHORIZED", escalatedBy: "NONE" },
+      { ...request, decision: "DENY", authorizationResult: "UNAUTHORIZED", escalatedBy: "NONE" },
+      { ...request, decision: "ALLOW", authorizationResult: "AUTHORIZED", escalatedBy: null },
+      { ...request, decision: "REVIEW", authorizationResult: "AUTHORIZED", escalatedBy: "RISK_ENGINE" },
     ]);
     expect(summary).toBe("5 new: 2 allowed, 1 held for review at Risk engine, 1 denied at Permission, 1 denied at Policy");
   });
@@ -129,9 +132,9 @@ describe("summarizeArrivals", () => {
   it("matches the example wording", () => {
     expect(
       summarizeArrivals([
-        { decision: "ALLOW", authorizationResult: "AUTHORIZED", escalatedBy: "NONE" },
-        { decision: "ALLOW", authorizationResult: "AUTHORIZED", escalatedBy: "NONE" },
-        { decision: "DENY", authorizationResult: "AUTHORIZED", escalatedBy: "NONE" },
+        { ...request, decision: "ALLOW", authorizationResult: "AUTHORIZED", escalatedBy: "NONE" },
+        { ...request, decision: "ALLOW", authorizationResult: "AUTHORIZED", escalatedBy: "NONE" },
+        { ...request, decision: "DENY", authorizationResult: "AUTHORIZED", escalatedBy: "NONE" },
       ]),
     ).toBe("3 new: 2 allowed, 1 denied at Policy");
   });

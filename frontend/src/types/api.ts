@@ -224,6 +224,33 @@ export interface ReviewRequestResponse {
   inspectionFindings?: ContentFinding[] | null;
 }
 
+export type ArgumentsPreviewStatus = "AVAILABLE" | "NO_ARGUMENTS" | "UNAVAILABLE" | "DISABLED";
+
+export interface ArgumentsPreviewEntry {
+  /** For example title or labels[0]; empty when the arguments are a single string. */
+  path: string;
+  /** Redacted. Written by the agent: render it as plain text only. */
+  text: string;
+  /** Characters cut from this entry. */
+  hiddenCharacters: number;
+}
+
+/** What a held request will send, redacted and limited in size by the gateway (V17). */
+export interface ArgumentsPreview {
+  status: ArgumentsPreviewStatus;
+  entries: ArgumentsPreviewEntry[];
+  /** True when anything was cut; the counts say how much. */
+  truncated: boolean;
+  hiddenCharacters: number;
+  hiddenEntries: number;
+}
+
+/** GET /reviews/{id} only. Lists and the start/approve/reject responses never carry the preview. */
+export interface ReviewDetailResponse extends ReviewRequestResponse {
+  /** Null for a review created before V17. */
+  argumentsPreview?: ArgumentsPreview | null;
+}
+
 /** Body of POST /reviews/{id}/approve and /reject. note is required for reject. */
 export interface ReviewDecisionBody {
   reviewer: string;

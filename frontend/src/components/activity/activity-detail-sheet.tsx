@@ -5,7 +5,8 @@ import { DecisionBadge } from "@/components/security/decision-badge";
 import { ShieldAlert } from "lucide-react";
 import { RiskScore } from "@/components/security/risk-score";
 import { RiskTierBadge } from "@/components/security/risk-tier-badge";
-import { APPROVAL_CLAIMED_LABEL, effectiveScore, isApprovalClaim } from "@/lib/activity/source";
+import { APPROVAL_CLAIMED_LABEL, effectiveScore, isApprovalClaim, OUTPUT_CHECK_LABEL } from "@/lib/activity/source";
+import { DECISION_VIEW_LABELS, decisionView, isOutputCheck, type DecisionView } from "@/lib/activity/decision-view";
 import { RISK_ENGINE_FAILED_SAFE } from "@/lib/activity/decision-path";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -79,12 +80,21 @@ function DetailLoading() {
   );
 }
 
+/** What an output check means for the operator: nothing here waits for an approval. */
+const OUTPUT_CHECK_COPY: Partial<Record<DecisionView, string>> = {
+  ALLOW: "A check of what a tool returned, after the call ran. The output was passed on unchanged.",
+  REDACTED: "A check of what a tool returned, after the call ran. The findings were removed from it. Nothing needs approval.",
+  WITHHELD: "A check of what a tool returned, after the call ran. The output was blocked. Nothing needs approval.",
+};
+
 function DetailBody({ event }: { event: AuditLogResponse }) {
   const gate = gateFor(event);
+  const view = decisionView(event);
+  const outputCheck = isOutputCheck(event);
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <DecisionBadge decision={event.decision} className="h-7 px-2.5 text-sm" />
+        <DecisionBadge decision={view} className="h-7 px-2.5 text-sm" />
         <span className="text-sm text-muted-foreground">
           decided at <GateMark gate={gate} className="text-foreground" />
         </span>
@@ -105,6 +115,11 @@ function DetailBody({ event }: { event: AuditLogResponse }) {
             The agent claimed the approved review once. This row records that the approval was used; the held
             request&apos;s own row shows its decision path.
           </p>
+        </DetailSection>
+      ) : outputCheck ? (
+        <DetailSection title={OUTPUT_CHECK_LABEL}>
+          <p className="text-sm leading-relaxed">{event.reason}</p>
+          <p className="text-xs text-muted-foreground">{OUTPUT_CHECK_COPY[view]}</p>
         </DetailSection>
       ) : (
         <DetailSection title="Decision path">
@@ -168,9 +183,11 @@ function DetailBody({ event }: { event: AuditLogResponse }) {
           ) : null}
           <Field label="Outcome">
             <span className="flex flex-col gap-0.5">
-              <span>{OUTCOME_LABELS[event.actionOutcome]}</span>
+              <span>{outputCheck && view !== "ALLOW" ? DECISION_VIEW_LABELS[view] : OUTCOME_LABELS[event.actionOutcome]}</span>
               <span className="text-xs text-muted-foreground">
-                Derived from the decision. AgentShield does not record whether the tool call ran afterwards.
+                {outputCheck
+                  ? "Derived from the verdict. AgentShield does not record what the agent received."
+                  : "Derived from the decision. AgentShield does not record whether the tool call ran afterwards."}
               </span>
             </span>
           </Field>
@@ -206,6 +223,7 @@ function DetailBody({ event }: { event: AuditLogResponse }) {
 function TrajectoryDetail({ event }: { event: AuditLogResponse }) {
   const evidence = trajectoryEvidence(event);
   const attribution = escalationAttribution(event.escalatedBy);
+  const outputCheck = isOutputCheck(event);
 
   return (
     <div className="flex flex-col gap-3">
@@ -226,7 +244,7 @@ function TrajectoryDetail({ event }: { event: AuditLogResponse }) {
       )}
       <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-3 text-sm">
         <Field label="Escalation">
-          <span className="leading-relaxed">{ESCALATION_COPY[attribution]}</span>
+          <span className="leading-relaxed">{outputCheck && attribution === "inspection" ? "Decided by content inspection of the output." : ESCALATION_COPY[attribution]}</span>
         </Field>
       </dl>
       <p className="text-xs text-muted-foreground">

@@ -90,8 +90,9 @@ public class ContentInspector {
 
     /**
      * Inspects free text (tool output). Returns the verdict, the findings at {@code location}, and the content with
-     * every finding span replaced by {@code [REDACTED:<TYPE>]}. With inspection disabled the content is returned
-     * unchanged with a CLEAN verdict.
+     * every finding span replaced by {@code [REDACTED:<TYPE>]}. An instruction-override phrase is redacted to the end of
+     * its sentence or line ({@link InjectionSpans}); the verdict and the findings describe what was detected, before
+     * that widening. With inspection disabled the content is returned unchanged with a CLEAN verdict.
      */
     public TextInspection inspectText(String content, String location) {
         if (!enabled || content == null || content.isEmpty()) {
@@ -99,7 +100,23 @@ public class ContentInspector {
         }
         Collector collector = new Collector();
         List<Detection> spans = collector.scan(content, null, location);
-        return new TextInspection(collector.verdict, collector.findings, collector.total, redact(content, spans));
+        return new TextInspection(collector.verdict, collector.findings, collector.total,
+                redact(content, keepEscapesWhole(content, InjectionSpans.widen(content, spans))));
+    }
+
+    /**
+     * In JSON text a match can begin with the letter of an escape sequence: in {@code "\nbob@example.com"} the address
+     * is matched from the n. Redacting from there would leave a lone backslash and invalid JSON, so the backslashes
+     * directly before a span are redacted with it.
+     */
+    private static List<Detection> keepEscapesWhole(String content, List<Detection> spans) {
+        return spans.stream().map(span -> {
+            int start = span.start();
+            while (start > 0 && content.charAt(start - 1) == '\\') {
+                start--;
+            }
+            return start == span.start() ? span : new Detection(span.type(), start, span.end());
+        }).toList();
     }
 
     /** The text with only its SECRET spans replaced by [REDACTED:TYPE] (used to audit a resource that held a secret). */
@@ -126,12 +143,7 @@ public class ContentInspector {
             collector.scan(node.asText(), key, path);
         } else if (node.isArray()) {
             for (int i = 0; i < node.size(); i++) {
-                // In an argv-style list, "--password" makes the next element the password's value.
-                String flag = null;
-                if (i > 0 && node.get(i - 1).isTextual() && FLAG.matcher(node.get(i - 1).textValue()).matches()) {
-                    flag = node.get(i - 1).textValue();
-                }
-                walk(node.get(i), path + "[" + i + "]", flag, collector);
+                walk(node.get(i), path + "[" + i + "]", precedingFlag(node, i), collector);
             }
         } else if (node.isObject()) {
             int index = 0;
@@ -142,12 +154,25 @@ public class ContentInspector {
                 String name = field.getKey();
                 // A field name can itself be sensitive: inspect it, and never put a sensitive name into a path.
                 boolean nameHasFindings = !collector.scan(name, null, path + " (field name #" + index + ")").isEmpty();
-                String segment = !nameHasFindings && SIMPLE_KEY.matcher(name).matches()
+                String segment = !nameHasFindings && isSimpleKey(name)
                         ? "." + name
                         : ".<field #" + index + ">";
                 walk(field.getValue(), shorten(path + segment), name, collector);
             }
         }
+    }
+
+    /** In an argv-style list, "--password" makes the next element the password's value. Null when there is no flag. */
+    static String precedingFlag(JsonNode array, int index) {
+        if (index == 0 || !array.get(index - 1).isTextual()) {
+            return null;
+        }
+        String previous = array.get(index - 1).textValue();
+        return FLAG.matcher(previous).matches() ? previous : null;
+    }
+
+    static boolean isSimpleKey(String name) {
+        return SIMPLE_KEY.matcher(name).matches();
     }
 
     private static String shorten(String location) {

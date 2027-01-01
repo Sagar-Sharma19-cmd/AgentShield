@@ -9,12 +9,12 @@ import {
   APPROVAL_CLAIMED_LABEL,
   effectiveScore,
   isApprovalClaim,
-  isOutputCheck,
   OUTPUT_CHECK_LABEL,
   outputCheckSummary,
   SESSION_SOURCE_LABELS,
   sessionSource,
 } from "@/lib/activity/source";
+import { decisionView, isOutputCheck } from "@/lib/activity/decision-view";
 import { relativeTime } from "@/lib/activity/table-model";
 import { ACTION_LABELS } from "@/lib/labels";
 import { formatTimestamp } from "@/lib/format";
@@ -137,7 +137,7 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
                     <GateMark gate={gateFor(event)} className="text-xs" />
                   </Cell>
                   <Cell>
-                    <DecisionBadge decision={event.decision} />
+                    <DecisionBadge decision={decisionView(event)} />
                   </Cell>
                   <Cell className="text-right font-mono tabular-nums">
                     {effectiveScore(event)}
@@ -168,8 +168,8 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
               >
                 <span className="flex items-center justify-between gap-3 text-xs">
                   <span className="inline-flex items-center gap-1.5 font-medium">
-                    <DecisionIcon decision={event.decision} />
-                    {DECISION_MARKS[event.decision].label}
+                    <DecisionIcon decision={decisionView(event)} />
+                    {DECISION_MARKS[decisionView(event)].label}
                   </span>
                   <time dateTime={event.timestamp} className="font-mono tabular-nums text-muted-foreground">
                     {relativeTime(event.timestamp, now)}
@@ -185,7 +185,7 @@ export function ActivityList({ events, selectedRequestId, onSelect, isUpdating, 
                     <span className="text-muted-foreground"> · {ACTION_LABELS[event.action]} on </span>
                     <span className="font-mono text-xs">{event.resource}</span>
                   </span>
-                ) : isOutputCheck(event.resource) ? (
+                ) : isOutputCheck(event) ? (
                   <span className="truncate text-sm">
                     {OUTPUT_CHECK_LABEL}
                     <span className="text-muted-foreground"> · {outputCheckSummary(event)}</span>
@@ -246,12 +246,12 @@ function SourceTag({ sessionId }: { sessionId: string }) {
 /** The Action column: "Approval claimed" and "Output check" rows name the event, others the action. */
 function actionLabel(event: AuditLogResponse): string {
   if (isApprovalClaim(event)) return APPROVAL_CLAIMED_LABEL;
-  if (isOutputCheck(event.resource)) return OUTPUT_CHECK_LABEL;
+  if (isOutputCheck(event)) return OUTPUT_CHECK_LABEL;
   return ACTION_LABELS[event.action];
 }
 
 function ResourceValue({ event }: { event: AuditLogResponse }) {
-  if (!isOutputCheck(event.resource)) return <Truncated value={event.resource} mono muted />;
+  if (!isOutputCheck(event)) return <Truncated value={event.resource} mono muted />;
   const summary = outputCheckSummary(event);
   return (
     <span title={`${event.resource}: ${summary}`} className="block truncate text-muted-foreground">

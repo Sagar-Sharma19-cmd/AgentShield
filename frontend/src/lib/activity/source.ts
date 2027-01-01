@@ -25,27 +25,20 @@ export function sessionSource(sessionId: string): SessionSource | null {
   return RUN_SESSION_PATTERN.test(sessionId) ? "simulator" : null;
 }
 
-/** Output-inspection rows (POST /gateway/inspect) are recorded as READ on "output:<tool>". */
-export const OUTPUT_RESOURCE_PREFIX = "output:";
-
-export function isOutputCheck(resource: string): boolean {
-  return resource.startsWith(OUTPUT_RESOURCE_PREFIX);
-}
-
 export const OUTPUT_CHECK_LABEL = "Output check";
 
 /**
- * The gateway's verdict. What the caller then did with the output is not recorded (the MCP proxy withholds DENY output
- * and passes REVIEW output on redacted; another SDK caller may differ), so the label states only the verdict.
+ * The gateway's verdict, in the words of the decision badge (decision-view.ts). The MCP proxy withholds DENY output and
+ * passes REVIEW output on redacted. What another SDK caller does with the output is not recorded.
  */
 export const OUTPUT_VERDICT_LABELS: Record<InspectionVerdict, string> = {
   CLEAN: "Clean",
-  REVIEW: "Review",
-  DENY: "Deny",
+  REVIEW: "Redacted",
+  DENY: "Withheld",
 };
 
 /**
- * One line for an output-check row: its verdict and the distinct finding types, e.g. "Deny · AWS access key".
+ * One line for an output-check row: its verdict and the distinct finding types, e.g. "Withheld · AWS access key".
  * "Not inspected" when the row has no verdict (inspection disabled or not recorded).
  */
 export function outputCheckSummary(row: {

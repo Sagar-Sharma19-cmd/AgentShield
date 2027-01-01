@@ -10,6 +10,7 @@
  *
  * Pure: no React, no fetching. Tested in gates.test.ts.
  */
+import { decisionView, type DecisionView } from "@/lib/activity/decision-view";
 import type { AuditLogResponse, AuthorizationResult, DecisionType, RiskTier } from "@/types/api";
 
 export const GATES = ["IDENTITY", "PERMISSION", "INSPECTION", "POLICY", "RISK_ENGINE", "TRAJECTORY", "PASSED"] as const;
@@ -132,13 +133,15 @@ export function funnel(rows: readonly GateInput[]): FunnelStage[] {
 
 export type SessionRow = Pick<
   AuditLogResponse,
-  "requestId" | "sessionId" | "agentId" | "timestamp" | "decision" | "trajectoryScore" | "authorizationResult" | "escalatedBy"
+  "requestId" | "sessionId" | "agentId" | "timestamp" | "decision" | "trajectoryScore" | "authorizationResult" | "escalatedBy" | "tool" | "resource" | "authorizationReason"
 >;
 
 export interface TracePoint {
   requestId: string;
   timestamp: string;
   decision: DecisionType;
+  /** How the decision reads (an output check is "Redacted" or "Withheld"). */
+  view: DecisionView;
   /** Null when trajectory analysis did not run for this request (for example, it was denied first). */
   trajectoryScore: number | null;
   gate: Gate;
@@ -162,6 +165,7 @@ export function sessionTrace(rows: readonly SessionRow[], sessionId: string): Tr
       requestId: row.requestId,
       timestamp: row.timestamp,
       decision: row.decision,
+      view: decisionView(row),
       trajectoryScore: row.trajectoryScore,
       gate: gateFor(row),
     }));

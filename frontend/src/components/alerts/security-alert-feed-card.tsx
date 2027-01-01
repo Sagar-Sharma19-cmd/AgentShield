@@ -42,7 +42,7 @@ export function SecurityAlertFeedCard({ embedded = false }: { embedded?: boolean
       focusable
       className={embedded ? "h-auto gap-4 rounded-none bg-transparent py-0 [&>[data-slot=card-content]]:px-0 [&>[data-slot=card-header]]:px-0" : undefined}
       title="Security alerts"
-      description={`Denied and review-required requests. Refreshes every ${ALERT_POLL_MS / 1000} seconds.`}
+      description={`Denied and review-required requests, and redacted or withheld output. Refreshes every ${ALERT_POLL_MS / 1000} seconds.`}
       action={
         unreadCount > 0 ? (
           <Button variant="ghost" size="sm" onClick={markAllRead}>
@@ -61,7 +61,7 @@ export function SecurityAlertFeedCard({ embedded = false }: { embedded?: boolean
           {alerts.length === 0 ? (
             <SectionEmpty
               title="No alerts"
-              body="Denied and review-required requests appear here as soon as the gateway records them."
+              body="Denied and review-required requests, and redacted or withheld output, appear here as soon as the gateway records them."
             />
           ) : (
             <ul className={cn("flex flex-col divide-y", embedded && "-mr-2 max-h-[30rem] overflow-y-auto pr-2")} tabIndex={embedded ? 0 : undefined} aria-label="Security alerts, newest first">
@@ -112,7 +112,7 @@ function AlertRow({ alert, unread }: { alert: SecurityAlert; unread: boolean }) 
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <DecisionBadge decision={alert.decision} />
+            <DecisionBadge decision={alert.view} />
             {unread ? (
               <span className="rounded-md bg-foreground px-1.5 py-0.5 text-[0.7rem] font-medium uppercase tracking-wide text-background">
                 New

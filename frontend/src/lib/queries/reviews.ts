@@ -12,7 +12,7 @@ import {
   describeActionError,
   type ReviewAction,
 } from "@/lib/reviews/model";
-import type { ReviewDecisionBody, ReviewRequestResponse, ReviewStatus } from "@/types/api";
+import type { ReviewDecisionBody, ReviewDetailResponse, ReviewRequestResponse, ReviewStatus } from "@/types/api";
 
 /** Review state changes from other operators, so the queue and an open review are refreshed on an interval. */
 export const REVIEW_REFRESH_MS = 30_000;
@@ -87,6 +87,16 @@ export function useReview(id: string | undefined) {
   });
 }
 
+/**
+ * Writes an action's response to the cached detail. The backend returns the content preview only from GET /reviews/{id},
+ * so the preview already loaded is kept: it must not disappear while the operator is deciding.
+ */
+function writeReviewDetail(queryClient: QueryClient, review: ReviewRequestResponse) {
+  queryClient.setQueryData<ReviewDetailResponse>(reviewKeys.detail(review.id), (previous) =>
+    previous && "argumentsPreview" in previous ? { ...review, argumentsPreview: previous.argumentsPreview } : review,
+  );
+}
+
 export interface ReviewActionVariables {
   id: string;
   action: ReviewAction;
@@ -131,7 +141,7 @@ export function reviewActionMutationOptions({
     },
     onSuccess: async (review, { action, from }) => {
       await queryClient.cancelQueries({ queryKey: reviewKeys.detail(review.id) });
-      queryClient.setQueryData(reviewKeys.detail(review.id), review);
+      writeReviewDetail(queryClient, review);
       void queryClient.invalidateQueries({ queryKey: reviewKeys.lists() });
       notify.success(actionSuccessMessage(action, from, review.status));
     },
@@ -194,7 +204,7 @@ export function stepDecisionMutationOptions({
       return api[action](id, decision, { adminKey });
     },
     onSuccess: (review, { action }) => {
-      queryClient.setQueryData(reviewKeys.detail(review.id), review);
+      writeReviewDetail(queryClient, review);
       notify.success(action === "approve" ? "Approved. The guard can now claim it." : "Rejected. The step stays blocked.");
     },
     onError: (error) => notify.error(describeActionError(error)),
