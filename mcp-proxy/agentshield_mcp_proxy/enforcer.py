@@ -1,8 +1,10 @@
 """
 Per-call enforcement. For each tools/call:
 
-1. Map the downstream tool to an AgentShield action (unmapped -> EXECUTE on "tool:<name>").
-2. Canonicalize every resource path; a path outside the root is rejected with no gateway or downstream call.
+1. Map the downstream tool to an AgentShield action (unmapped -> EXECUTE on "tool:<name>", or rejected at once when
+   the config hides unmapped tools).
+2. Canonicalize every resource path, or build the resource from the tool's template (resources.py). A path outside
+   the root, a bad value or a repository that is not allowed is rejected with no gateway or downstream call.
 3. For each resource, get a decision: evaluate (or, for a retry of the same call, check the review it created).
    DENY -> blocked. ALLOW -> one-time token. REVIEW -> wait up to reviewWaitSeconds; APPROVED -> claim (token);
    REJECTED / expired -> blocked; still pending -> held, with the review id to approve.
@@ -12,6 +14,7 @@ Per-call enforcement. For each tools/call:
 4. Redeem every token with the same tool, action, resource and arguments. Any failure: no downstream call.
 5. Call the downstream server with the canonical arguments.
 6. Send the text output to the gateway's output inspection: DENY -> withheld, REVIEW -> redacted, CLEAN -> as is.
+   Images, audio, blobs and links pass through with a log line, or are withheld (uninspectableOutput: withhold).
 
 Any gateway error (unreachable, timeout, non-2xx, malformed reply) fails closed. Logs (stderr) carry tool names,
 actions, root-relative resources, decisions and ids, never arguments, outputs, tokens or keys.
@@ -32,7 +35,7 @@ import mcp_types as types
 
 from .config import UNMAPPED_ACTION, ProxyConfig, ToolMapping
 from .gateway import sdk
-from .paths import PathRejected, canonicalize
+from .paths import CallRejected, PathRejected, canonicalize
 
 log = logging.getLogger("agentshield.mcp_proxy")
 
@@ -151,12 +154,14 @@ class Enforcer:
                                "Nothing was run. Set the AgentShield environment variables and restart the proxy.")
 
         mapping = self.config.tools.get(name)
+        if mapping is None and self.config.hide_unmapped:
+            log.info("call to a tool that is not mapped: rejected before evaluation")
+            return text_result("Blocked by AgentShield proxy: this tool is not available. Nothing was run.")
         try:
             operations, call_arguments = self._operations(name, mapping, arguments)
-        except PathRejected as error:
+        except CallRejected as error:
             log.info("call %s: rejected before evaluation (%s)", name, error)
-            return text_result(f"Blocked by AgentShield proxy: {error}. Only paths inside the allowed directory "
-                               "can be used. Nothing was run.")
+            return text_result(f"Blocked by AgentShield proxy: {error}.{error.hint} Nothing was run.")
 
         try:
             granted = await self._authorize(operations, progress)
@@ -187,6 +192,10 @@ class Enforcer:
             resources = [f"tool:{name}"]
             action = UNMAPPED_ACTION
             call_arguments = arguments
+        elif mapping.templates:
+            action = mapping.action
+            resource, call_arguments = mapping.render(arguments, self.config.allowed_repos)
+            resources = [resource]
         elif not mapping.resource_from:
             resources = ["."]
             action = mapping.action
@@ -391,7 +400,15 @@ class Enforcer:
         if result.structured_content is not None:
             # Structured content would reach the model without inspection, so it is never forwarded.
             log.info("call %s: structured content dropped (only inspected content blocks are forwarded)", name)
-        if others:
+        withheld: List[Any] = []
+        if others and self.config.withhold_uninspectable:
+            log.info("call %s: %d non-text content block(s) withheld, they cannot be inspected", name, len(others))
+            notice = (f"Output withheld by AgentShield: {len(others)} part(s) of the {name} output (image, audio, "
+                      "binary file or link) cannot be inspected. The call did run.")
+            if not texts:
+                return text_result(notice)
+            withheld, others = [types.TextContent(text=f"[{notice}]")], []
+        elif others:
             log.info("call %s: %d non-text content block(s) passed through WITHOUT inspection", name, len(others))
         if not texts:
             return types.CallToolResult(content=list(result.content), is_error=result.is_error)
@@ -420,6 +437,10 @@ class Enforcer:
             kinds = ", ".join(sorted({f.type for f in inspection.findings})) or "sensitive content"
             note = types.TextContent(text=f"[AgentShield redacted {kinds} from this output. "
                                           f"Request {inspection.request_id}.]")
-            return types.CallToolResult(content=[types.TextContent(text=inspection.redacted_content), *others, note],
+            return types.CallToolResult(content=[types.TextContent(text=inspection.redacted_content), *others, *withheld, note],
+                                        is_error=result.is_error)
+        if self.config.withhold_uninspectable:
+            # Only the inspected text itself: an embedded resource also carries a URI and metadata that were not.
+            return types.CallToolResult(content=[*(types.TextContent(text=text) for text in texts), *withheld],
                                         is_error=result.is_error)
         return types.CallToolResult(content=list(result.content), is_error=result.is_error)
