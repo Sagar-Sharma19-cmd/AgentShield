@@ -89,6 +89,7 @@ services:
       AGENTSHIELD_REVIEW_TTL_MINUTES:
       AGENTSHIELD_REVIEW_CONTENT_PREVIEW_ENABLED:
       AGENTSHIELD_DECISION_TOKEN_TTL_SECONDS:
+      AGENTSHIELD_POLICY_FOUR_EYES_ENABLED:
     depends_on:
       postgres:
         condition: service_healthy

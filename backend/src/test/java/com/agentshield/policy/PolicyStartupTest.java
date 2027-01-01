@@ -32,12 +32,12 @@ class PolicyStartupTest {
         engine = new PolicyEngine(PolicyParser.parse("rules: []\ndefault: {decision: DENY, riskScore: 1, "
                 + "resourceSensitivity: SENSITIVE, reason: placeholder}\n", 999));
         service = new PolicyService(versions, mock(PolicyActivationRepository.class), engine,
-                mock(ContentInspector.class), mock(ArgumentLimits.class), mock(PlatformTransactionManager.class),
+                mock(ContentInspector.class), mock(ArgumentLimits.class), new PolicyFourEyes(false), mock(PlatformTransactionManager.class),
                 Clock.systemUTC());
     }
 
     private static PolicyVersion active(int number, String yaml, String sha256) {
-        PolicyVersion version = new PolicyVersion(number, yaml, sha256, null, "test", Instant.now());
+        PolicyVersion version = new PolicyVersion(number, yaml, sha256, null, new PolicyActor("test", null), Instant.now());
         version.activate(Instant.now());
         return version;
     }

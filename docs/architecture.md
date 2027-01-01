@@ -776,10 +776,11 @@ GET /api/v1/audit?agentId=&decision=&authorizationResult=&from=&to=&page=&size=
 
 | V16 | `V16__add_operators.sql` | Operator login (L1): `operators` (email unique and lower-case by CHECK, display_name, BCrypt password_hash, role ADMIN/REVIEWER/VIEWER, status ACTIVE/DISABLED, created_at, last_login_at) and `admin_audit_log` (identity id, at, actor, action, target, detail, prev_hash, hash unique), a SHA-256 hash chain (see [Operator login](#operator-login-l1)) |
 | V17 | `V17__add_review_arguments_preview.sql` | Content preview for the approver: `review_requests.arguments_preview` (redacted JSON, nullable; NULL on reviews created before V17). No backfill: raw arguments were never stored |
+| V18 | `V18__add_policy_operator_identity.sql` | Policies in the console: `policy_versions.created_by_operator_id`, `last_edited_by`, `last_edited_by_operator_id`, `last_edited_at`, and `policy_activations.activated_by_operator_id`. All nullable, no foreign keys, no backfill |
 
 | V15 | `V15__add_policy_versions.sql` | Policies as code (P1): `policy_versions` (version unique, YAML, sha256, status DRAFT/ACTIVE/ARCHIVED, note, created_by, timestamps), `policy_activations` (from/to version with foreign keys, activated_by, kind ACTIVATE/ROLLBACK), `audit_logs.policy_version` and `policy_rule_id` (CHECK: set together). Exactly one ACTIVE version: a partial unique index on PostgreSQL, supplied through the Flyway placeholder `one_active_policy_index` (a plain index on H2, which has no partial indexes; `PolicyService` enforces it on both). Seed: version 1 = `policies/default-policy.yaml`, ACTIVE |
 
-- **Reserved:** V18 is reserved for the ML risk model (moved from V14 in M1.1, from V15 in P1, from V16 in L1, then from V17 when the review preview took it). V19–V21 are reserved for the resource-impact design (`docs/resource-impact-design.md`, M3.4 Stage 0; planned as V10–V12, then V11–V13, then V12–V14, then V15–V17, then V16–V18, then V17–V19, then V18–V20, and moved each time a later phase took a number). They are design only, and no migration file exists for them yet.
+- **Reserved:** V19 is reserved for the ML risk model (moved from V14 in M1.1, from V15 in P1, from V16 in L1, from V17 when the review preview took it, then from V18 when policy operator identity took it). V20–V22 are reserved for the resource-impact design (`docs/resource-impact-design.md`, M3.4 Stage 0; planned as V10–V12, then V11–V13, then V12–V14, then V15–V17, then V16–V18, then V17–V19, then V18–V20, and moved each time a later phase took a number). They are design only, and no migration file exists for them yet.
 
 - `spring.jpa.hibernate.ddl-auto=validate` everywhere, **including tests**: the H2 test database is built by the same migrations, so any drift between entities and SQL fails the build.
 - Scripts use portable SQL that runs on both PostgreSQL and H2. Where the two differ, a Flyway placeholder
@@ -814,8 +815,9 @@ GET /api/v1/audit?agentId=&decision=&authorizationResult=&from=&to=&page=&size=
 - Permissions are per (agent, tool, action) — no resource-path scoping yet (e.g. "READ only under `src/`").
 - Policy rules are data (P1), but they match only on action, tool and resource string (not agent, session,
   arguments or time). The guard-rail invariants are checked on fixed sample requests, not proven for every
-  resource. An activation changes only the backend instance that handled it until the others restart. Draft
-  creation and edits are not in an admin audit trail (activations and rollbacks are, in `policy_activations`).
+  resource. An activation changes only the backend instance that handled it until the others restart. The
+  admin log records that a draft was created or edited and its sha256, not what changed. The optional four-eyes rule
+  compares accounts, not people.
   See [`docs/policies.md`](policies.md#limitations).
 - The Risk Engine's own scoring is deterministic/rule-based (Phase 1); it is not a trained
   model, and it has no knowledge of agent history, request frequency, or session/trajectory

@@ -8,6 +8,7 @@ import com.agentshield.exception.AgentNotActiveException;
 import com.agentshield.exception.BadRequestException;
 import com.agentshield.exception.ConflictException;
 import com.agentshield.exception.FieldValidationException;
+import com.agentshield.exception.ForbiddenException;
 import com.agentshield.exception.TooManyRequestsException;
 import com.agentshield.exception.UnauthorizedException;
 import com.agentshield.exception.DecisionTokenForbiddenException;
@@ -138,6 +139,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DecisionTokenForbiddenException.class)
     public ResponseEntity<ErrorResponse> handleDecisionTokenForbidden(DecisionTokenForbiddenException ex) {
+        return error(HttpStatus.FORBIDDEN, "Forbidden", ex.getMessage());
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ErrorResponse> handleForbidden(ForbiddenException ex) {
         return error(HttpStatus.FORBIDDEN, "Forbidden", ex.getMessage());
     }
 

@@ -54,7 +54,7 @@ export async function ensureCsrfToken(): Promise<string | null> {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   auth: AuthMode;
   searchParams?: Record<string, string | number | undefined>;

@@ -441,3 +441,170 @@ export interface AlertTestResult {
   delivered: boolean;
   message: string;
 }
+
+// ---------------------------------------------------------------------------
+// Policies (P1, V18)
+// ---------------------------------------------------------------------------
+
+export type PolicyStatus = "DRAFT" | "ACTIVE" | "ARCHIVED";
+
+export interface PolicyResourceView {
+  contains: string[];
+  startsWith: string[];
+  endsWith: string[];
+  glob: string[];
+}
+
+/** One rule as the gateway understood it. Null actions, tools or resource means "any". */
+export interface PolicyRuleView {
+  id: string;
+  description: string | null;
+  actions: ActionType[] | null;
+  tools: string[] | null;
+  resource: PolicyResourceView | null;
+  decision: DecisionType;
+  riskScore: number;
+  resourceSensitivity: ResourceSensitivity;
+  reason: string;
+}
+
+export interface PolicyVersionSummary {
+  version: number;
+  status: PolicyStatus;
+  sha256: string;
+  note: string | null;
+  createdBy: string;
+  /** Null when the admin key was used, and on versions from before V18. */
+  createdByOperatorId: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  activatedAt: string | null;
+  lastEditedBy: string | null;
+  lastEditedByOperatorId: string | null;
+  lastEditedAt: string | null;
+  /** The gateway enforces this version now. */
+  inForce: boolean;
+}
+
+export interface PolicyVersionDetail extends PolicyVersionSummary {
+  yaml: string;
+  /** Null if the stored text no longer parses. */
+  rules: PolicyRuleView[] | null;
+  defaultRule: PolicyRuleView | null;
+  /** Why the signed-in caller may not activate this version (four-eyes rule). Null when nothing stops them. */
+  activationBlockedReason: string | null;
+}
+
+export interface PolicyState {
+  /** 0 = the bundled fail-safe default. */
+  inForceVersion: number;
+  inForceSha256: string;
+  failSafe: boolean;
+  /** The version a rollback would restore, or null. */
+  rollbackVersion: number | null;
+  fourEyesRequired: boolean;
+}
+
+export type PolicyActivationKind = "SEED" | "ACTIVATE" | "ROLLBACK";
+
+export interface PolicyActivationEntry {
+  fromVersion: number | null;
+  toVersion: number;
+  kind: PolicyActivationKind;
+  activatedBy: string;
+  activatedByOperatorId: string | null;
+  activatedAt: string;
+}
+
+export interface PolicyActivationResult {
+  version: number;
+  previousVersion: number | null;
+  kind: PolicyActivationKind;
+  activatedBy: string;
+  activatedAt: string;
+}
+
+export interface PolicyValidationError {
+  line: number | null;
+  message: string;
+}
+
+export interface PolicyInvariantFailure {
+  action: ActionType;
+  tool: string;
+  resource: string;
+  decision: DecisionType;
+  ruleId: string;
+}
+
+export interface PolicyInvariantResult {
+  id: string;
+  description: string;
+  passed: boolean;
+  failures: PolicyInvariantFailure[];
+}
+
+export interface PolicyValidation {
+  valid: boolean;
+  errors: PolicyValidationError[];
+  rules: PolicyRuleView[];
+  defaultRule: PolicyRuleView | null;
+  invariants: PolicyInvariantResult[];
+}
+
+export interface PolicySample {
+  action: ActionType;
+  tool: string;
+  resource: string;
+}
+
+export interface PolicyTestResult {
+  index: number;
+  action: ActionType;
+  tool: string;
+  decision: DecisionType;
+  ruleId: string;
+  riskScore: number;
+  resourceSensitivity: ResourceSensitivity;
+  reason: string;
+  activeDecision: DecisionType;
+  activeRuleId: string;
+  activeRiskScore: number;
+  activeResourceSensitivity: ResourceSensitivity;
+  activeReason: string;
+  comparison: "SAME" | "CHANGED";
+  inspectionVerdict: "CLEAN" | "REVIEW" | "DENY" | null;
+}
+
+export interface PolicyTestResponse {
+  version: number;
+  activeVersion: number;
+  results: PolicyTestResult[];
+  invariantsPassed: boolean;
+  invariants: PolicyInvariantResult[];
+  /** Hash of the text that was tested. */
+  sha256: string;
+}
+
+export interface PolicyDraftBody {
+  yaml: string;
+  note: string;
+}
+
+export interface PolicyUpdateBody extends PolicyDraftBody {
+  expectedSha256: string;
+  expectedUpdatedAt: string | null;
+}
+
+/** activatedBy is used only with the admin key; for a signed-in operator the backend ignores it. */
+export interface PolicyActivateBody {
+  activatedBy?: string;
+  expectedSha256: string;
+  expectedActiveVersion: number;
+}
+
+export interface PolicyRollbackBody {
+  activatedBy?: string;
+  expectedActiveVersion: number;
+  expectedTargetVersion: number;
+}

@@ -59,10 +59,14 @@ An admin cannot disable or demote themselves.
 With a session, approve and reject record the operator's display name and ignore any `reviewer` in the body.
 With the admin key, `reviewer` is still required and typed, as before.
 
+Policies work the same way (V18): creating, editing, activating and rolling back store the operator's name and id and
+ignore typed names; with the admin key the typed label is stored without an id. An optional four-eyes rule needs a second
+admin for activation, and then refuses the admin key. See [`policies.md`](policies.md#four-eyes-rule).
+
 ## Admin audit log
 
 `admin_audit_log` (V16) records: sign-in success and failure (email only, never the password), sign-out, setup,
-operator created / role changed / disabled / enabled, review approved / rejected, policy activated / rolled back,
+operator created / role changed / disabled / enabled, review approved / rejected, policy draft created / edited, policy activated / rolled back,
 agent created / suspended / reactivated / revoked / key rotated, grant created / revoked, tool registered /
 status changed.
 

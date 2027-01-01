@@ -17,7 +17,7 @@ http://localhost:8081/api/v1
 | API | Header | Credential |
 |-----|--------|------------|
 | Gateway (`/gateway/**`) | `X-Agent-API-Key: agk_live_…` **or** `Authorization: Bearer agk_live_…` | The calling agent's own API key |
-| Admin (`/agents/**`, `/tools/**`, `/permissions/**`, `/reviews/**`, `/audit/**`) | `X-Admin-API-Key: …` | Admin key from `AGENTSHIELD_ADMIN_API_KEY` |
+| Admin (`/agents/**`, `/tools/**`, `/permissions/**`, `/reviews/**`, `/audit/**`, `/policies/**`) | `X-Admin-API-Key: …` | Admin key from `AGENTSHIELD_ADMIN_API_KEY` |
 | `/actuator/health`, `/actuator/info` | none | public |
 
 Any other path is denied. Agent keys never work on admin APIs and the admin key never works on the gateway.
@@ -330,6 +330,37 @@ written before V9 ("not recorded", not `NONE`). `TRAJECTORY` means trajectory ch
 | POST | `/alerts/{id}/test` | Sends a test through one channel (`telegram`, `email`). 200 with `delivered`, 409 off, 429 too soon |
 
 See [`docs/alerts.md`](alerts.md).
+
+---
+
+### Policies
+
+Versions of the security policy. Every `GET` is open to all operator roles; everything else needs ADMIN (or the admin
+key). Full description, fields and limits: [`policies.md`](policies.md#admin-api).
+
+| Method and path | Purpose |
+|---|---|
+| `GET /policies` | All versions, without text |
+| `GET /policies/active` | The version in force, with text and rules |
+| `GET /policies/state` | Version in force, fail-safe flag, rollback target, four-eyes switch |
+| `GET /policies/activations?limit=50` | Who activated what and when, newest first |
+| `GET /policies/{version}` | One version with text and parsed rules (0 = bundled default) |
+| `POST /policies/validate` | Check text without storing it |
+| `POST /policies` | Create a draft |
+| `PUT /policies/{version}` | Edit a draft |
+| `POST /policies/{version}/test` | Dry run of 1–50 samples against this version and the one in force |
+| `POST /policies/{version}/activate` | Put a version in force, without a restart |
+| `POST /policies/rollback` | Restore the version that was in force before |
+
+Edit, activate and rollback take the values the admin saw and answer `409` if one changed:
+
+```json
+{ "expectedSha256": "ded26bd2…", "expectedActiveVersion": 1 }
+```
+
+They are required with an operator session (`400` if missing) and optional with the admin key, so older scripts keep
+working. `activatedBy`, `createdBy` and `editedBy` are used only with the admin key. Activation answers `403` when the
+four-eyes rule is on and refuses the caller, and `422` with `errors` or `invariants` for an invalid or unsafe policy.
 
 ---
 

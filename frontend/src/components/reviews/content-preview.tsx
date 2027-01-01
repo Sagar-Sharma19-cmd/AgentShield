@@ -2,6 +2,7 @@
 
 import { TriangleAlert } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { VisibleText } from "@/components/visible-text";
 import { useReview } from "@/lib/queries/reviews";
 import { hasHiddenCharacters, longTextNote, previewWarning, visibleSegments } from "@/lib/reviews/content-preview";
 import { cn } from "@/lib/utils";
@@ -83,18 +84,6 @@ function PreviewEntry({ entry }: { entry: ArgumentsPreviewEntry }) {
         ) : null}
       </dd>
     </div>
-  );
-}
-
-function VisibleText({ text }: { text: string }) {
-  return visibleSegments(text).map((segment, index) =>
-    segment.kind === "text" ? (
-      <span key={index}>{segment.text}</span>
-    ) : (
-      <mark key={index} className="mx-px rounded-sm border border-warning/50 bg-warning/20 px-0.5 text-warning-text">
-        ⟨{segment.label}⟩
-      </mark>
-    ),
   );
 }
 

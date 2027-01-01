@@ -49,6 +49,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -112,6 +113,8 @@ class RoleAuthorizationIntegrationTest {
                 new Case("GET /audit", () -> get("/api/v1/audit")),
                 new Case("GET /policies", () -> get("/api/v1/policies")),
                 new Case("GET /policies/active", () -> get("/api/v1/policies/active")),
+                new Case("GET /policies/state", () -> get("/api/v1/policies/state")),
+                new Case("GET /policies/activations", () -> get("/api/v1/policies/activations")),
                 new Case("GET /auth/me", () -> get("/api/v1/auth/me")));
     }
 
@@ -128,6 +131,8 @@ class RoleAuthorizationIntegrationTest {
                         "{\"agentId\":\"" + f.agentId() + "\",\"toolId\":\"" + f.toolId() + "\",\"allowedActions\":[\"READ\",\"WRITE\"]}")),
                 new Case("DELETE /permissions/{id}", () -> delete("/api/v1/permissions/{id}", f.permissionId())),
                 new Case("POST /policies (draft)", () -> json(post("/api/v1/policies"), "{\"yaml\":\"x: 1\",\"createdBy\":\"t\"}")),
+                new Case("POST /policies/validate", () -> json(post("/api/v1/policies/validate"), "{\"yaml\":\"x: 1\"}")),
+                new Case("PUT /policies/{v}", () -> json(put("/api/v1/policies/999999"), "{\"yaml\":\"x: 1\"}")),
                 new Case("POST /policies/1/test", () -> json(post("/api/v1/policies/1/test"), "[]")),
                 // A version that does not exist: ADMIN gets 404, so the shared test database's ACTIVE policy never changes.
                 new Case("POST /policies/{v}/activate", () -> json(post("/api/v1/policies/999999/activate"), "{\"activatedBy\":\"t\"}")),

@@ -27,6 +27,18 @@ import type {
   ToolCreateRequest,
   ToolResponse,
   ToolStatus,
+  PolicyActivateBody,
+  PolicyActivationEntry,
+  PolicyActivationResult,
+  PolicyDraftBody,
+  PolicyRollbackBody,
+  PolicySample,
+  PolicyState,
+  PolicyTestResponse,
+  PolicyUpdateBody,
+  PolicyValidation,
+  PolicyVersionDetail,
+  PolicyVersionSummary,
 } from "@/types/api";
 
 /**
@@ -203,4 +215,35 @@ export const alertChannelsApi = {
 
   test: (id: string, { adminKey }: AdminAuth) =>
     apiRequest<AlertTestResult>(`/alerts/${id}/test`, { method: "POST", auth: consoleAuth(adminKey) }),
+};
+
+export const policiesApi = {
+  list: ({ adminKey }: AdminAuth) => apiRequest<PolicyVersionSummary[]>("/policies", { auth: consoleAuth(adminKey) }),
+
+  /** One version with its text and parsed rules. Version 0 is the bundled fail-safe default. */
+  get: (version: number, { adminKey }: AdminAuth) =>
+    apiRequest<PolicyVersionDetail>(`/policies/${version}`, { auth: consoleAuth(adminKey) }),
+
+  state: ({ adminKey }: AdminAuth) => apiRequest<PolicyState>("/policies/state", { auth: consoleAuth(adminKey) }),
+
+  activations: (limit: number, { adminKey }: AdminAuth) =>
+    apiRequest<PolicyActivationEntry[]>("/policies/activations", { auth: consoleAuth(adminKey), searchParams: { limit } }),
+
+  validate: (yaml: string, { adminKey }: AdminAuth) =>
+    apiRequest<PolicyValidation>("/policies/validate", { method: "POST", body: { yaml }, auth: consoleAuth(adminKey) }),
+
+  create: (body: PolicyDraftBody, { adminKey }: AdminAuth) =>
+    apiRequest<PolicyVersionDetail>("/policies", { method: "POST", body, auth: consoleAuth(adminKey) }),
+
+  update: (version: number, body: PolicyUpdateBody, { adminKey }: AdminAuth) =>
+    apiRequest<PolicyVersionDetail>(`/policies/${version}`, { method: "PUT", body, auth: consoleAuth(adminKey) }),
+
+  test: (version: number, samples: PolicySample[], { adminKey }: AdminAuth) =>
+    apiRequest<PolicyTestResponse>(`/policies/${version}/test`, { method: "POST", body: samples, auth: consoleAuth(adminKey) }),
+
+  activate: (version: number, body: PolicyActivateBody, { adminKey }: AdminAuth) =>
+    apiRequest<PolicyActivationResult>(`/policies/${version}/activate`, { method: "POST", body, auth: consoleAuth(adminKey) }),
+
+  rollback: (body: PolicyRollbackBody, { adminKey }: AdminAuth) =>
+    apiRequest<PolicyActivationResult>("/policies/rollback", { method: "POST", body, auth: consoleAuth(adminKey) }),
 };

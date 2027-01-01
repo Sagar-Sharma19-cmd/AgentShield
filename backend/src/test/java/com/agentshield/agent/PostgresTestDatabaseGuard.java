@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * ends in "_test", and the URL must not carry a query parameter that could select a different database.
  * Failure messages never include the URL, the host, or any credential.
  */
-final class PostgresTestDatabaseGuard {
+public final class PostgresTestDatabaseGuard {
 
     static final String REQUIRED_SUFFIX = "_test";
 
@@ -22,7 +22,7 @@ final class PostgresTestDatabaseGuard {
     }
 
     /** Throws IllegalStateException unless the URL names a disposable test database. */
-    static void requireDisposableTestDatabase(String jdbcUrl) {
+    public static void requireDisposableTestDatabase(String jdbcUrl) {
         if (jdbcUrl == null || jdbcUrl.isBlank()) {
             throw refuse("AGENTSHIELD_PG_TEST_URL is empty.");
         }

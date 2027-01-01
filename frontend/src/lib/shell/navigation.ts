@@ -3,6 +3,7 @@ import {
   BellRing,
   Bot,
   LayoutDashboard,
+  Scale,
   ScrollText,
   ShieldAlert,
   Users,
@@ -41,6 +42,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: "Reviews", href: "/reviews", icon: ShieldAlert, group: "respond" },
   { label: "Agents", href: "/agents", icon: Bot, group: "configure" },
   { label: "Tools", href: "/tools", icon: Wrench, group: "configure" },
+  { label: "Policies", href: "/policies", icon: Scale, group: "configure" },
   { label: "Pipelines", href: "/pipeline", icon: Workflow, group: "demo" },
 ];
 
