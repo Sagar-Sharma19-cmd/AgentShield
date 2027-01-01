@@ -100,33 +100,19 @@ public class ArgumentPreviewBuilder {
             return "[REDACTED:" + GenericSecretDetector.TYPE + "]";
         }
         List<Detection> spans = new ArrayList<>();
+        // An argument can itself be JSON text (a file to write), so look through its escape sequences too.
+        List<JsonEscapes> views = JsonEscapes.views(text);
         for (Detector detector : detectors) {
-            List<Detection> found = detector.detect(text, key);
+            List<Detection> found = new ArrayList<>(detector.detect(text, key));
+            for (JsonEscapes view : views) {
+                view.detect(detector, key).forEach(match -> found.add(view.inOriginal(match)));
+            }
             if (!found.isEmpty() && detector.category() == FindingCategory.SECRET) {
                 return "[REDACTED:" + found.get(0).type() + "]";
             }
             spans.addAll(found);
         }
-        return storable(ContentInspector.redact(text, spans));
-    }
-
-    /** PostgreSQL's jsonb rejects NUL and unpaired surrogates, so they become visible stand-ins. */
-    private static String storable(String text) {
-        StringBuilder out = null;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            boolean pair = Character.isHighSurrogate(c) && i + 1 < text.length()
-                    && Character.isLowSurrogate(text.charAt(i + 1));
-            if (pair) {
-                i++;
-            } else if (c == 0 || Character.isSurrogate(c)) {
-                if (out == null) {
-                    out = new StringBuilder(text);
-                }
-                out.setCharAt(i, c == 0 ? '\u2400' : '\uFFFD');
-            }
-        }
-        return out == null ? text : out.toString();
+        return ContentInspector.storable(ContentInspector.redact(text, spans));
     }
 
     /** Collects entries within the limits and counts everything that did not fit. */

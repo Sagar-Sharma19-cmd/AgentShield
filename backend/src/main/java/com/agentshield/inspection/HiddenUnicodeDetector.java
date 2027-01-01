@@ -12,8 +12,26 @@ import java.util.regex.Pattern;
  */
 public class HiddenUnicodeDetector implements Detector {
 
+    static final String BIDI_TYPE = "BIDI_CONTROL";
     static final Pattern TAGS = Pattern.compile("[\\x{E0000}-\\x{E007F}]{1,4096}");
     static final Pattern BIDI = Pattern.compile("[\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}]{1,4096}");
+
+    /** A regular expression character class without readable text, such as one that strips hidden characters. */
+    private static final Pattern CHARACTER_CLASS = Pattern.compile(
+            "\\[(?:\\\\[xX][0-9a-fA-F]{2}|\\\\[A-Za-z]|[^\\[\\]\\\\\\p{L}\\p{N} ]|\\\\){1,200}+\\]");
+
+    /**
+     * The spans of character classes, in order. A bidirectional control written as an escape inside one is source code,
+     * not hidden text. Used for text seen through escape sequences only.
+     */
+    static List<int[]> characterClasses(String text) {
+        List<int[]> classes = new ArrayList<>();
+        Matcher matcher = CHARACTER_CLASS.matcher(text);
+        while (matcher.find()) {
+            classes.add(new int[] {matcher.start(), matcher.end()});
+        }
+        return classes;
+    }
 
     @Override
     public String name() {
@@ -29,7 +47,7 @@ public class HiddenUnicodeDetector implements Detector {
     public List<Detection> detect(String text, String key) {
         List<Detection> found = new ArrayList<>();
         collect(TAGS.matcher(text), "UNICODE_TAG_CHARACTERS", found);
-        collect(BIDI.matcher(text), "BIDI_CONTROL", found);
+        collect(BIDI.matcher(text), BIDI_TYPE, found);
         return found;
     }
 

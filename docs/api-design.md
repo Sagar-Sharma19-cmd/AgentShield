@@ -352,7 +352,7 @@ Content-Type: application/json
 **`arguments` and content inspection (V13).** When the request is authorized, the gateway inspects the resource (always,
 since V13.1) and `arguments` (when present) before policy. A secret (cloud keys, private keys, tokens, high-entropy
 passwords) is a final `DENY` with `escalatedBy = INSPECTION`. Personal data (email, card, PAN, Aadhaar, phone) or
-prompt injection raises an `ALLOW` to `REVIEW`. The response then adds `inspectionVerdict` (`CLEAN`, `REVIEW`,
+prompt injection raises an `ALLOW` to `REVIEW`. Values are scanned as sent and with JSON escape sequences decoded (a file that is JSON text); what is sent, hashed and bound to the token does not change. The response then adds `inspectionVerdict` (`CLEAN`, `REVIEW`,
 `DENY`) and `inspectionFindings` (a list of `{category, type, location, preview}`; previews are redacted, for
 example `AKIA… (20 chars)` or `[EMAIL] (17 chars)`). Argument values are never persisted, logged or echoed back.
 Without `arguments`, the resource alone is inspected and the fields are still returned (`CLEAN` and `[]` when
@@ -366,7 +366,7 @@ non-string/array/object value, is a `400`.
 ```
 
 The agent is the one the API key belongs to. Returns `{ "requestId": "…", "verdict": "CLEAN | REVIEW | DENY", "findings": [...], "redactedContent": "…" }`, where each finding is
-replaced in the content by `[REDACTED:<TYPE>]` (an instruction-override phrase together with the rest of its sentence or line). The calling agent must be `ACTIVE` (`403` otherwise). One audit row
+replaced in the content by `[REDACTED:<TYPE>]` (an instruction-override phrase together with the rest of its sentence or line). JSON escape sequences in the content are seen through, and valid JSON stays valid. The calling agent must be `ACTIVE` (`403` otherwise). One audit row
 is written with action `READ`, resource `output:<tool>` and the verdict as the decision; the content is not stored.
 
 `riskScore` is always PolicyEngine's own score (unaffected by the Risk Engine). `riskTier` /

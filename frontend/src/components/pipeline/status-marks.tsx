@@ -7,6 +7,8 @@ import {
   CircleQuestionMark,
   CircleX,
   Clock,
+  EyeOff,
+  FileX,
   Hourglass,
   TimerOff,
   UserCheck,
@@ -41,6 +43,8 @@ export const STEP_ICONS: Record<StepStatus, LucideIcon> = {
   REJECTED: CircleX,
   EXPIRED: TimerOff,
   BLOCKED: Ban,
+  REDACTED: EyeOff,
+  WITHHELD: FileX,
   SKIPPED: CircleMinus,
   NOT_STARTED: CircleDashed,
 };

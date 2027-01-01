@@ -343,6 +343,9 @@ ALSO IMPLEMENTED (branch `feature/review-clarity`, not yet on `main`):
 
 - Content preview for the approver (V17): redacted, size-limited arguments on the review detail only, shown as "What will
   be sent". Switch: `agentshield.review.content-preview.enabled`
+- Tool output, arguments and the resource are also scanned with JSON escapes decoded (`JsonEscapes`, up to 5 nesting
+  levels); hits are redacted as whole escape sequences. Placeholders and regular expressions in source code are ignored
+  in the decoded text only
 - Injection redaction in tool output covers the rest of the sentence or line. Console labels output checks "Redacted" /
   "Withheld" (display only)
 

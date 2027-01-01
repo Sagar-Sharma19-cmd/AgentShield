@@ -8,7 +8,6 @@ import com.agentshield.enforcement.DecisionTokenService;
 import com.agentshield.inspection.ArgumentLimits;
 import com.agentshield.inspection.ArgumentPreviewBuilder;
 import com.agentshield.inspection.ContentInspector;
-import com.agentshield.inspection.FindingCategory;
 import com.agentshield.inspection.InspectionReasons;
 import com.agentshield.inspection.InspectionResult;
 import com.agentshield.inspection.InspectionVerdict;
@@ -136,7 +135,7 @@ public class GatewayService {
         InspectionResult inspection = contentInspector.inspect(arguments, request.getResource());
         if (inspection.verdict() == InspectionVerdict.DENY) {
             PolicyEvaluationResult denial = inspectionDenial(inspection);
-            auditService.recordEvaluation(request, storedResource(request, inspection), requestId, denial,
+            auditService.recordEvaluation(request, storedResource(request), requestId, denial,
                     authorization, timestamp, null, EscalationSource.INSPECTION, inspection);
             return withInspection(buildResponse(requestId, request, denial, authorization, null, null, null, null,
                     null, timestamp), inspection);
@@ -273,11 +272,12 @@ public class GatewayService {
                 .build();
     }
 
-    /** The resource to audit: unchanged, unless inspection found a secret in it, which is then redacted. */
-    private String storedResource(EvaluationRequest request, InspectionResult inspection) {
-        boolean secretInResource = inspection.findings().stream()
-                .anyMatch(f -> f.category() == FindingCategory.SECRET && "resource".equals(f.location()));
-        return secretInResource ? contentInspector.redactSecrets(request.getResource()) : request.getResource();
+    /**
+     * The resource to audit for a request denied for a secret: any secret in it is redacted. This does not depend on the
+     * recorded findings, which are capped and can all come from the arguments.
+     */
+    private String storedResource(EvaluationRequest request) {
+        return contentInspector.redactSecrets(request.getResource());
     }
 
     private static EvaluationResponse withInspection(EvaluationResponse response, InspectionResult inspection) {

@@ -148,7 +148,7 @@ to review.
 7. **Output.** Text content blocks and embedded text resources are joined and sent to `inspect_output`.
    - **DENY:** the output is replaced with `Output withheld by AgentShield: contained <types>`.
    - **REVIEW:** the redacted content is returned, plus a note naming the redacted types. Nobody has to approve it: the
-     console shows this check as **Redacted**, and a DENY as **Withheld**. The stored decision stays `REVIEW` / `DENY`.
+     console shows this check as **Redacted**, and a DENY as **Withheld**, also on the Pipelines page. The stored decision stays `REVIEW` / `DENY`.
    - **CLEAN:** the output passes through unchanged.
    - **Too large:** output over 262,144 UTF-16 code units (the gateway's limit) is withheld, not passed through
      uninspected.
@@ -282,7 +282,8 @@ preview and the wider redaction were added after that run and have been tested w
 
 - **The reviewer sees a redacted, size-limited preview of the content.** **What will be sent** shows the arguments as
   plain text, with invisible characters marked. Detected secrets and personal data are replaced by `[REDACTED:<TYPE>]`,
-  so the reviewer does not see those values although the agent sends them. At most 10,000 characters per value, 20,000
+  so the reviewer does not see those values although the agent sends them. JSON text in an argument is also checked with
+  its escapes decoded: a secret after `\n` in a file being created is denied. At most 10,000 characters per value, 20,000
   in total and 100 values are shown; a warning says how much is hidden. The approval is tied to the exact arguments,
   including any hidden part. Undetected personal data is stored in the preview. Switch it off with
   `AGENTSHIELD_REVIEW_CONTENT_PREVIEW_ENABLED=false`.
@@ -292,8 +293,9 @@ preview and the wider redaction were added after that run and have been tested w
   `credential`, every call is denied.
 - **Injection redaction is pattern-based and can miss attacks.** When a known phrase is found, it is redacted to the end
   of its sentence or line, at most 1,000 characters further. Instructions in the next sentence or line, text before the
-  phrase, and attacks worded differently still reach Claude. In JSON output, a phrase directly after an escaped line
-  break (`\nIgnore all previous …`) is currently **not detected**. Commit author emails are redacted as personal data.
+  phrase, and attacks worded differently still reach Claude. JSON output is also scanned with its escape sequences
+  decoded, up to five levels of JSON inside JSON, so `\nIgnore all previous …` is found; deeper nesting and other encodings
+  (base64, URL or HTML escapes) are not decoded. Commit author emails are redacted as personal data.
 - **Linked content.** Issue and pull request details can mention items in other repositories.
 - **Renamed repositories.** GitHub redirects an old name to the new one; `allowedRepos` checks only the name given.
 

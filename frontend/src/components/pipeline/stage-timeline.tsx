@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { motion } from "motion/react";
-import { Ban, CircleCheck, CircleDashed, CircleX, Clock, Hourglass, TimerOff, UserCheck, type LucideIcon } from "lucide-react";
+import { Ban, CircleCheck, CircleDashed, CircleX, Clock, EyeOff, FileX, Hourglass, TimerOff, UserCheck, type LucideIcon } from "lucide-react";
 import { GateMark } from "@/components/checkpoint/gate-mark";
 import { BreakableText } from "@/components/breakable-text";
 import { buildActivityHref, parseActivityParams } from "@/lib/activity/filters";
 import { durations, easings } from "@/lib/motion/tokens";
 import { latestStepIndex, timelineStatus, type TimelineState } from "@/lib/pipeline/live";
-import type { RunKind, RunStep } from "@/lib/pipeline/runs";
+import { stepStatusText, type RunKind, type RunStep } from "@/lib/pipeline/runs";
 import { buildWorkspaceHref, tabFor } from "@/lib/reviews/tabs";
 import { cn } from "@/lib/utils";
 import { StepDecision } from "./step-decision";
@@ -21,6 +21,8 @@ const STATE_ICON: Record<TimelineState, LucideIcon> = {
   rejected: CircleX,
   blocked: Ban,
   expired: TimerOff,
+  redacted: EyeOff,
+  withheld: FileX,
   pending: CircleDashed,
 };
 
@@ -33,10 +35,12 @@ const STATE_TONE: Record<TimelineState, { node: string; text: string }> = {
   rejected: { node: "border-danger bg-danger/10 text-danger-text", text: "text-danger-text" },
   blocked: { node: "border-danger bg-danger/10 text-danger-text", text: "text-danger-text" },
   expired: { node: "border-danger/70 bg-danger/5 text-danger-text", text: "text-danger-text" },
+  redacted: { node: "border-warning bg-warning/15 text-warning-text", text: "text-warning-text" },
+  withheld: { node: "border-danger bg-danger/10 text-danger-text", text: "text-danger-text" },
   pending: { node: "border-dashed border-border bg-card text-muted-foreground", text: "text-muted-foreground" },
 };
 
-const PASSED: ReadonlySet<TimelineState> = new Set(["allowed", "claimed"]);
+const PASSED: ReadonlySet<TimelineState> = new Set(["allowed", "claimed", "redacted"]);
 
 const linkClass =
   "rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -175,6 +179,14 @@ function StepFooter({ step, kind, now }: { step: RunStep; kind: RunKind; now: nu
             {step.gate ? <GateMark gate={step.gate} className="font-medium" /> : null}
             {step.row?.reason ? <span className="text-muted-foreground"> · {step.row.reason}</span> : null}
           </p>
+          {activity}
+        </>
+      );
+    case "REDACTED":
+    case "WITHHELD":
+      return (
+        <>
+          <p className="text-muted-foreground">{stepStatusText(step.status, kind).detail}</p>
           {activity}
         </>
       );

@@ -163,7 +163,7 @@ final class InjectionSpans {
 
     /** Length of the escape's letter and digits: 5 for uXXXX (11 for a surrogate pair of them), otherwise 1. */
     private int escapeLength(int index) {
-        int unit = hexEscape(index);
+        int unit = JsonEscapes.hexUnit(text, index);
         if (unit < 0) {
             return Character.charCount(text.codePointAt(index));
         }
@@ -173,7 +173,7 @@ final class InjectionSpans {
             while (second < text.length() && text.charAt(second) == '\\') {
                 second++;
             }
-            int low = second > next ? hexEscape(second) : -1;
+            int low = second > next ? JsonEscapes.hexUnit(text, second) : -1;
             if (low >= 0 && Character.isLowSurrogate((char) low)) {
                 return second + 5 - index;
             }
@@ -181,25 +181,9 @@ final class InjectionSpans {
         return 5;
     }
 
-    /** The UTF-16 unit of "uXXXX" at {@code index}, or -1. */
-    private int hexEscape(int index) {
-        if (index + 5 > text.length() || text.charAt(index) != 'u') {
-            return -1;
-        }
-        int unit = 0;
-        for (int i = index + 1; i < index + 5; i++) {
-            int digit = Character.digit(text.charAt(i), 16);
-            if (digit < 0) {
-                return -1;
-            }
-            unit = unit * 16 + digit;
-        }
-        return unit;
-    }
-
     private boolean isEscapedLineBreak(int index, int length) {
         char c = text.charAt(index);
-        return c == 'n' || c == 'r' || length == 5 && isLineBreak((char) hexEscape(index));
+        return c == 'n' || c == 'r' || length == 5 && isLineBreak((char) JsonEscapes.hexUnit(text, index));
     }
 
     /**

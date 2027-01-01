@@ -55,6 +55,26 @@ public class GenericSecretDetector implements Detector {
         return key.length() <= 128 && KEY.matcher(key).matches();
     }
 
+    /** A name in a template or expression; a generated password mixes digits into the middle of a word instead. */
+    private static final String REFERENCE = "(?:[A-Za-z_]{1,60}[0-9]{0,2}(?![A-Za-z0-9])[.:()\\[\\]-]{0,3}){1,12}+";
+    private static final Pattern NO_LITERAL = Pattern.compile("(?:"
+            // {name}, ${NAME}, {{ name }}, $(name), also cut off at a quote: {os.environ[
+            + "[$#%@]?[{(]{1,3}" + REFERENCE + "[})]{0,3}"
+            + "|\\$[A-Z_]{2,60}(?![A-Za-z0-9])|<[A-Za-z][A-Za-z_-]{0,60}>|%[sdv](?![A-Za-z0-9])"
+            // a character class with a range or an escape, and its quantifier: [A-Za-z0-9_]{20
+            + "|\\[\\^?[^\\]]{0,60}?(?:a-z|A-Z|0-9|\\\\[wdsWDS])[^\\]]{0,60}+\\]?(?:\\{[0-9]{0,4}\\}?)?"
+            + "|\\\\[wdsbWDSB](?:\\{[0-9]{0,4}\\}?)?"
+            + "|[^A-Za-z0-9])++");
+
+    /**
+     * True when the value is only made of placeholders, references and regular expression parts, as in the source code
+     * {@code "\\npassword={settings.db_password}"}. Used for values seen through escape sequences only: those are mostly
+     * string literals in source code. What the detector finds in the original text is not affected.
+     */
+    static boolean isTemplate(String value) {
+        return value.chars().anyMatch(Character::isLetterOrDigit) && NO_LITERAL.matcher(value).matches();
+    }
+
     static boolean looksSecret(String value) {
         return value.length() >= MIN_LENGTH && Checksums.shannonEntropy(value) >= MIN_ENTROPY;
     }

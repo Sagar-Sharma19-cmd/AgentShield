@@ -88,6 +88,17 @@ class ArgumentPreviewBuilderTest {
     }
 
     @Test
+    @DisplayName("An argument that is JSON text itself: values behind escape sequences are not stored")
+    void jsonTextArgument() throws Exception {
+        for (String value : List.of(TestSecrets.GITHUB_PAT, TestSecrets.PAN, TestSecrets.PHONE)) {
+            String text = MAPPER.writeValueAsString(ordered("note", "first\n" + value));
+            String stored = build(ordered("content", text)).entries().get(0).text();
+            assertFalse(stored.contains(value));
+            assertTrue(stored.contains("[REDACTED:"));
+        }
+    }
+
+    @Test
     @DisplayName("Long text is cut, and how much is hidden is recorded")
     void truncatedValue() {
         int extra = 1_234;

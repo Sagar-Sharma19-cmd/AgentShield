@@ -467,3 +467,36 @@ describe("real pipeline runs (agentshield-guard)", () => {
     expect(agentFriendlyLabel("toString")).toBeNull();
   });
 });
+
+describe("output checks in an MCP proxy session", () => {
+  const MCP = "mcp-0123456789ab";
+  const call = { tool: "github", action: "READ" as const, resource: "octo/demo/issues" };
+  const check = { tool: "github", action: "READ" as const, resource: "output:github" };
+  const authorizationReason = "Output inspection by the authenticated, active agent. No tool grant is needed to inspect output.";
+  const stepsOf = (rows: RunRow[]) => runSteps({ rows }, null, NO_REVIEWS, NOW);
+
+  it("reads Redacted, and the run is not waiting for a review", () => {
+    const steps = stepsOf([row(MCP, at(0), call), row(MCP, at(1), check, { decision: "REVIEW", escalatedBy: "INSPECTION", authorizationReason })]);
+    expect(steps.map((step) => step.status)).toEqual(["EXECUTED", "REDACTED"]);
+    expect(stepStatusText("REDACTED", "real", "mcp").label).toBe("Redacted");
+    expect(runStatusLabel(runStatus(steps), "real")).toBe("Authorized");
+    expect(describeStep(steps[1], "real")).toBe("Step 2 output redacted.");
+  });
+
+  it("reads Withheld when the output was blocked; the run stays Blocked", () => {
+    const steps = stepsOf([row(MCP, at(0), call), row(MCP, at(1), check, { decision: "DENY", escalatedBy: "INSPECTION", authorizationReason })]);
+    expect(steps[1]).toMatchObject({ status: "WITHHELD", gate: null });
+    expect(stepStatusText("WITHHELD", "real", "mcp").label).toBe("Withheld");
+    expect(runStatus(steps)).toBe("BLOCKED");
+    expect(describeStep(steps[1], "real")).toBe("Step 2 output withheld.");
+  });
+
+  it("does not hide a later request that really waits, or one that imitates an output check", () => {
+    const redacted = row(MCP, at(0), check, { decision: "REVIEW", authorizationReason });
+    const held = row(MCP, at(1), { ...call, action: "EXTERNAL_REQUEST" }, { decision: "REVIEW", authorizationReason: "Permitted." });
+    const steps = runSteps({ rows: [redacted, held] }, null, reviewsByRequest([review(held.requestId)]), NOW);
+    expect(steps.map((step) => step.status)).toEqual(["REDACTED", "WAITING"]);
+    expect(runStatus(steps)).toBe("WAITING");
+    expect(stepsOf([row(MCP, at(0), check, { decision: "REVIEW", authorizationReason: "Permitted." })])[0].status).toBe("REVIEW_UNKNOWN");
+  });
+});
