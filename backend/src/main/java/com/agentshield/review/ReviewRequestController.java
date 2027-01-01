@@ -2,6 +2,8 @@ package com.agentshield.review;
 
 import com.agentshield.adminaudit.AdminAction;
 import com.agentshield.adminaudit.AdminAuditService;
+import com.agentshield.audit.AuditLog;
+import com.agentshield.audit.AuditService;
 import com.agentshield.dto.ApproveReviewRequest;
 import com.agentshield.dto.RejectReviewRequest;
 import com.agentshield.dto.ReviewDetailResponse;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -36,9 +39,12 @@ public class ReviewRequestController {
 
     private final ReviewRequestService reviewRequestService;
     private final AdminAuditService adminAudit;
+    private final AuditService auditService;
 
     @Autowired
-    public ReviewRequestController(ReviewRequestService reviewRequestService, AdminAuditService adminAudit) {
+    public ReviewRequestController(ReviewRequestService reviewRequestService, AdminAuditService adminAudit,
+                                   AuditService auditService) {
+        this.auditService = auditService;
         this.reviewRequestService = reviewRequestService;
         this.adminAudit = adminAudit;
     }
@@ -46,15 +52,17 @@ public class ReviewRequestController {
     /** The only response with the redacted content preview (V17). Any signed-in operator or the admin key. */
     @GetMapping("/{id}")
     public ResponseEntity<ReviewDetailResponse> getReview(@PathVariable UUID id) {
-        return ResponseEntity.ok(ReviewDetailResponse.from(reviewRequestService.getReviewRequest(id),
-                reviewRequestService.now()));
+        ReviewRequest review = reviewRequestService.getReviewRequest(id);
+        return ResponseEntity.ok(ReviewDetailResponse.from(review, reviewRequestService.now(), auditRow(review)));
     }
 
     @GetMapping
     public ResponseEntity<List<ReviewRequestResponse>> listReviews(@RequestParam ReviewStatus status) {
         Instant now = reviewRequestService.now();
-        return ResponseEntity.ok(reviewRequestService.listByStatus(status).stream()
-                .map(r -> ReviewRequestResponse.from(r, now))
+        List<ReviewRequest> reviews = reviewRequestService.listByStatus(status);
+        Map<UUID, AuditLog> audit = auditService.findByRequestIds(reviews.stream().map(ReviewRequest::getRequestId).toList());
+        return ResponseEntity.ok(reviews.stream()
+                .map(r -> ReviewRequestResponse.from(r, now, audit.get(r.getRequestId())))
                 .toList());
     }
 
@@ -97,6 +105,11 @@ public class ReviewRequestController {
     }
 
     private ReviewRequestResponse toResponse(ReviewRequest reviewRequest) {
-        return ReviewRequestResponse.from(reviewRequest, reviewRequestService.now());
+        return ReviewRequestResponse.from(reviewRequest, reviewRequestService.now(), auditRow(reviewRequest));
+    }
+
+    /** The row with the separate scores. Shown to the reviewer only; it changes no decision. */
+    private AuditLog auditRow(ReviewRequest review) {
+        return auditService.findByRequestIds(List.of(review.getRequestId())).get(review.getRequestId());
     }
 }

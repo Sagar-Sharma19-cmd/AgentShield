@@ -284,6 +284,24 @@ class JsonEscapeDetectionTest {
         assertEquals(content, inspector.redactSecrets(content));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"[0-9hunterTr0ub4dor3xQ9zKw81]", "[a-zTr0ub4dor3xQ9zK]", "[0-9hunt][0-9erTr][0-9ub4d][0-9or3x]",
+            "[A-Zhunter2Xq]{8}", "[0-9hunterABKQ]", "[\\\\dhunterTr0ub4dor3]"})
+    @DisplayName("A password inside square brackets is not a character class")
+    void passwordInBrackets(String value) {
+        assertEquals(InspectionVerdict.DENY, inspectArgument("\\npassword=" + value).verdict(), value);
+        assertFalse(inspector.redactSecrets("\\npassword=" + value).contains(value));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[A-Za-z0-9_]{20,40}", "[A-Za-z0-9+/=]{40}", "[a-zA-Z0-9._~+/-]+=*", "[0-9a-fA-F]{32}",
+            "[0-9a-fxA-FX]{34}", "[0-9abcdefABCDEF]{32}", "[0-9aeiou]{16}", "[0-9xXeE+.-]{12,}", "[^\\\\s\\\\x22A-Z0-9]{8,64}",
+            "[A-Z2-7]{16}[a-z0-9]{8}", "[A-Za-z][A-Za-z0-9_-]{7,}"})
+    @DisplayName("Real character classes still pass")
+    void characterClasses(String value) {
+        assertEquals(List.of(), inspectArgument("\\npassword=" + value).findings(), value);
+    }
+
     @Test
     @DisplayName("Only a value made of placeholders counts as one; real passwords with braces or brackets do not")
     void templates() {

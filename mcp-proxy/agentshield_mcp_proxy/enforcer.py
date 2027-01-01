@@ -7,7 +7,7 @@ Per-call enforcement. For each tools/call:
    the root, a bad value or a repository that is not allowed is rejected with no gateway or downstream call.
 3. For each resource, get a decision: evaluate (or, for a retry of the same call, check the review it created).
    DENY -> blocked. ALLOW -> one-time token. REVIEW -> wait up to reviewWaitSeconds; APPROVED -> claim (token);
-   REJECTED / expired -> blocked; still pending -> held, with the review id to approve.
+   REJECTED / expired -> blocked; still pending -> held, with the review id to approve and the gateway's reason.
    A retry whose earlier review is still PENDING or IN_REVIEW is answered at once ("Still waiting ..."), without
    waiting again: only a call's first attempt waits.
    Multi-path calls need every resource to be allowed or approved.
@@ -44,6 +44,7 @@ MAX_INSPECT_CHARS = 256 * 1024
 REVIEW_POLL_SECONDS = 3.0
 # Used until the gateway reports the review's real expiry (agentshield.review.ttl-minutes defaults to 30).
 DEFAULT_REVIEW_TTL_SECONDS = 30 * 60
+MAX_REASON_CHARS = 500
 
 DownstreamCall = Callable[[str, Dict[str, Any]], Awaitable[types.CallToolResult]]
 Progress = Callable[[str], Awaitable[None]]
@@ -67,6 +68,25 @@ def operation_key(tool: str, downstream_tool: str, action: str, resource: str, a
 def describe_findings(findings: Sequence[Any]) -> List[str]:
     """One line per finding: category, type, location and the gateway's redacted preview (never a raw value)."""
     return [f"- {f.category} {f.type} at {f.location}: {f.preview}" for f in findings]
+
+
+def reason_line(reasons: Sequence[str]) -> str:
+    """
+    " Reason: ..." for a message about a held call, or "" without one. The gateway's reason names what was found and
+    where, never the value (InspectionReasons). Here it is only kept on one line, short and without invisible characters.
+    """
+    cleaned = []
+    for reason in reasons:
+        line = " ".join("".join(c if c.isprintable() else " " for c in reason or "").split())
+        if len(line) > MAX_REASON_CHARS:
+            line = line[:MAX_REASON_CHARS].rstrip() + "…"
+        elif line and line[-1] not in ".!?":
+            line += "."
+        if line and line not in cleaned:
+            cleaned.append(line)
+    if not cleaned:
+        return ""
+    return f" Reason{'s' if len(cleaned) > 1 else ''}: {' '.join(cleaned)}"
 
 
 def format_expiry(expires_at: Optional[str]) -> str:
@@ -111,6 +131,8 @@ class Blocked:
 @dataclass(frozen=True)
 class Pending:
     review_id: str
+    # Why the gateway held the call, from the evaluation that created the review.
+    reason: str = ""
     # True when a retry found its earlier review still open: report it at once, do not wait again.
     retry: bool = False
     status: Optional[str] = None
@@ -124,6 +146,7 @@ Outcome = Union[Granted, Blocked, Pending]
 class _ReviewEntry:
     review_id: str
     expires: float
+    reason: str = ""
 
 
 class Enforcer:
@@ -251,32 +274,33 @@ class Enforcer:
             return text_result("\n".join(lines))
 
         deadline = self.monotonic() + self.config.review_wait_seconds
-        held: List[str] = []
+        held: List[Pending] = []
         granted: List[Granted] = []
         for op, outcome in zip(operations, outcomes):
             if isinstance(outcome, Pending):
-                outcome = await self._wait(op, outcome.review_id, deadline, progress)
+                outcome = await self._wait(op, outcome, deadline, progress)
                 if isinstance(outcome, Blocked):
                     return text_result(outcome.message)
                 if isinstance(outcome, Pending):
-                    held.append(outcome.review_id)
+                    held.append(outcome)
                     continue
             granted.append(outcome)
         if held:
-            ids = ", ".join(held)
+            ids = ", ".join(pending.review_id for pending in held)
             noun, it = ("review", "it") if len(held) == 1 else ("reviews", "them")
             log.info("call %s: held for %s %s", operations[0].downstream_tool, noun, ids)
-            return text_result(f"Held for human {noun} {ids}. Approve {it} in the AgentShield console, then ask me "
-                               "to retry this exact action.")
+            return text_result(f"Held for human {noun} {ids}.{reason_line([pending.reason for pending in held])} "
+                               f"Approve {it} in the AgentShield console, then ask me to retry this exact action.")
         return granted
 
     @staticmethod
     def _pending_line(outcome: Pending) -> str:
+        why = reason_line([outcome.reason])
         if outcome.retry:
             return (f"Still waiting for human review {outcome.review_id} (status: {outcome.status}, expires "
-                    f"{format_expiry(outcome.expires_at)}). Approve it in the AgentShield console, then ask me to "
+                    f"{format_expiry(outcome.expires_at)}).{why} Approve it in the AgentShield console, then ask me to "
                     "retry.")
-        return (f"Held for human review {outcome.review_id}. Approve it in the AgentShield console, then ask me to "
+        return (f"Held for human review {outcome.review_id}.{why} Approve it in the AgentShield console, then ask me to "
                 "retry this exact action.")
 
     def _known_review(self, key: str) -> Optional[str]:
@@ -314,8 +338,8 @@ class Enforcer:
         if not evaluation.review_request_id:
             return Blocked("Blocked: the gateway asked for review but returned no review id. Nothing was run.")
         self.reviews[op.key] = _ReviewEntry(evaluation.review_request_id,
-                                            self.clock() + DEFAULT_REVIEW_TTL_SECONDS)
-        return Pending(evaluation.review_request_id)
+                                            self.clock() + DEFAULT_REVIEW_TTL_SECONDS, evaluation.reason)
+        return Pending(evaluation.review_request_id, evaluation.reason)
 
     async def _check_known_review(self, op: Operation, review_id: str) -> Optional[Outcome]:
         """A retry of a held call: the review it created decides. None: start over with a new evaluation."""
@@ -330,9 +354,10 @@ class Enforcer:
         if review.status == "APPROVED" and review.consumed:
             self.reviews.pop(op.key, None)
             return None
+        entry = self.reviews.get(op.key)
         outcome = await self._review_outcome(op, review)
         if isinstance(outcome, Pending):
-            return Pending(outcome.review_id, retry=True, status=review.status, expires_at=review.expires_at)
+            return Pending(outcome.review_id, entry.reason if entry else "", retry=True, status=review.status, expires_at=review.expires_at)
         return outcome
 
     async def _review_outcome(self, op: Operation, review: Any) -> Outcome:
@@ -362,18 +387,19 @@ class Enforcer:
             return Granted(claim.decision_token, claim.request_id, "approved")
         return Pending(review.review_id)
 
-    async def _wait(self, op: Operation, review_id: str, deadline: float,
+    async def _wait(self, op: Operation, pending: Pending, deadline: float,
                     progress: Optional[Progress]) -> Outcome:
         while True:
-            review = await anyio.to_thread.run_sync(lambda: self.client.get_review(review_id))
+            review = await anyio.to_thread.run_sync(lambda: self.client.get_review(pending.review_id))
             outcome = await self._review_outcome(op, review)
             if not isinstance(outcome, Pending):
                 return outcome
             remaining = deadline - self.monotonic()
             if remaining <= 0:
-                return outcome
+                return pending
             if progress is not None:
-                await progress(f"Waiting for human review {review_id} in the AgentShield console")
+                await progress(f"Waiting for human review {pending.review_id} in the AgentShield console."
+                               f"{reason_line([pending.reason])}")
             await self.sleep(min(self.poll_seconds, remaining))
 
     async def _redeem(self, op: Operation, grant: Granted) -> None:

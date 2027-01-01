@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -34,6 +35,8 @@ public interface AuditRepository extends JpaRepository<AuditLog, UUID>, JpaSpeci
      * has its own request id (V14), so this stays a single-row lookup.
      */
     Optional<AuditLog> findByRequestId(UUID requestId);
+
+    List<AuditLog> findByRequestIdIn(Collection<UUID> requestIds);
 
     /**
      * The 10 most recent audit rows for one session, scoped to one verified agent (newest first).

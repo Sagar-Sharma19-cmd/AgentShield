@@ -55,14 +55,21 @@ public class GenericSecretDetector implements Detector {
         return key.length() <= 128 && KEY.matcher(key).matches();
     }
 
+    private static final String CLASS = "\\[\\^?[^\\]]{0,60}?(?:a-z|A-Z|0-9|\\\\[wdsWDS])[^\\]]{0,60}+\\]?";
+    private static final Pattern CHARACTER_CLASS = Pattern.compile(CLASS);
+    /** Single letters and digits a real character class can list next to its ranges: [0-9xX], [0-9aeiou]. */
+    private static final int MAX_SINGLES = 6;
+    /** With this many of them, one that a range or another one already covers shows that it is not a real class. */
+    private static final int MIN_SINGLES_WITH_REPEAT = 4;
+
     /** A name in a template or expression; a generated password mixes digits into the middle of a word instead. */
     private static final String REFERENCE = "(?:[A-Za-z_]{1,60}[0-9]{0,2}(?![A-Za-z0-9])[.:()\\[\\]-]{0,3}){1,12}+";
     private static final Pattern NO_LITERAL = Pattern.compile("(?:"
             // {name}, ${NAME}, {{ name }}, $(name), also cut off at a quote: {os.environ[
             + "[$#%@]?[{(]{1,3}" + REFERENCE + "[})]{0,3}"
             + "|\\$[A-Z_]{2,60}(?![A-Za-z0-9])|<[A-Za-z][A-Za-z_-]{0,60}>|%[sdv](?![A-Za-z0-9])"
-            // a character class with a range or an escape, and its quantifier: [A-Za-z0-9_]{20
-            + "|\\[\\^?[^\\]]{0,60}?(?:a-z|A-Z|0-9|\\\\[wdsWDS])[^\\]]{0,60}+\\]?(?:\\{[0-9]{0,4}\\}?)?"
+            // a character class with a range or an escape, and its quantifier: [A-Za-z0-9_]{20. See hidesText.
+            + "|" + CLASS + "(?:\\{[0-9]{0,4}\\}?)?"
             + "|\\\\[wdsbWDSB](?:\\{[0-9]{0,4}\\}?)?"
             + "|[^A-Za-z0-9])++");
 
@@ -72,7 +79,66 @@ public class GenericSecretDetector implements Detector {
      * string literals in source code. What the detector finds in the original text is not affected.
      */
     static boolean isTemplate(String value) {
-        return value.chars().anyMatch(Character::isLetterOrDigit) && NO_LITERAL.matcher(value).matches();
+        return value.chars().anyMatch(Character::isLetterOrDigit) && NO_LITERAL.matcher(value).matches()
+                && !hidesText(value);
+    }
+
+    /**
+     * True when the character classes in the value hold a text, as in {@code [0-9hunterTr0ub4dor3x]}: more single letters
+     * and digits than a class lists, or some that are pointless there because a range already covers them. Runs such as
+     * {@code abcdef} count as a range. All classes are counted together, so the text cannot be split over several.
+     */
+    private static boolean hidesText(String value) {
+        int singles = 0;
+        boolean repeat = false;
+        Matcher matcher = CHARACTER_CLASS.matcher(value);
+        while (matcher.find()) {
+            String content = matcher.group();
+            boolean[] covered = new boolean[128];
+            List<Character> single = new ArrayList<>();
+            for (int i = 1; i < content.length(); i++) {
+                char c = content.charAt(i);
+                if (c == '\\') {
+                    i++;
+                    continue;
+                }
+                if (!Character.isLetterOrDigit(c)) {
+                    continue;
+                }
+                int end = i;
+                if (i + 2 < content.length() && content.charAt(i + 1) == '-' && isRange(c, content.charAt(i + 2))) {
+                    end = i + 2;
+                } else {
+                    while (end + 1 < content.length() && content.charAt(end + 1) == content.charAt(end) + 1
+                            && isRange(content.charAt(end), content.charAt(end + 1))) {
+                        end++;
+                    }
+                    if (end - i < 2) {
+                        end = i;
+                    }
+                }
+                if (end == i) {
+                    single.add(c);
+                    continue;
+                }
+                for (char inRange = c; inRange <= content.charAt(end); inRange++) {
+                    covered[inRange] = true;
+                }
+                i = end;
+            }
+            for (char c : single) {
+                repeat |= c < 128 && covered[c];
+                if (c < 128) {
+                    covered[c] = true;
+                }
+            }
+            singles += single.size();
+        }
+        return singles > MAX_SINGLES || repeat && singles >= MIN_SINGLES_WITH_REPEAT;
+    }
+
+    private static boolean isRange(char from, char to) {
+        return from < to && (from >= '0' && to <= '9' || from >= 'A' && to <= 'Z' || from >= 'a' && to <= 'z');
     }
 
     static boolean looksSecret(String value) {

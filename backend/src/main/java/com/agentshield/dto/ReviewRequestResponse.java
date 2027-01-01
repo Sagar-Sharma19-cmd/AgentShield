@@ -1,7 +1,7 @@
 package com.agentshield.dto;
 
+import com.agentshield.audit.AuditLog;
 import com.agentshield.inspection.Finding;
-
 import com.agentshield.model.ActionType;
 import com.agentshield.model.DecisionType;
 import com.agentshield.model.EscalationSource;
@@ -53,14 +53,25 @@ public record ReviewRequestResponse(
          */
         EscalationSource escalatedBy,
         /** Redacted content findings of the request (V13); null when inspection did not run. Never raw values. */
-        List<Finding> inspectionFindings
+        List<Finding> inspectionFindings,
+        /**
+         * The policy's own score, from the request's audit row. riskScore above does not include it. Display only; null
+         * when there is no audit row.
+         */
+        Integer policyScore,
+        /** The Risk Engine's own score, from the audit row; null when it was not recorded (before V14). Display only. */
+        Integer riskEngineScore,
+        /** False when the engine did not answer and riskEngineScore is the fail-safe value; null when not recorded. */
+        Boolean riskEngineAvailable
 ) {
-    public static ReviewRequestResponse from(ReviewRequest r, Instant now) {
+    /** @param audit the audit row of the same request, or null when there is none */
+    public static ReviewRequestResponse from(ReviewRequest r, Instant now, AuditLog audit) {
         return new ReviewRequestResponse(r.getId(), r.getRequestId(), r.getAgentId(), r.getSessionId(), r.getTool(),
                 r.getAction(), r.getResource(), r.getResourceSensitivity(), r.getRiskScore(), r.getRiskTier(),
                 r.getOriginalDecision(), r.getStatus(), r.getReason(), r.getCreatedAt(), r.getUpdatedAt(),
                 r.getReviewedAt(), r.getTrajectoryScore(), r.getTrajectoryTier(), r.getTrajectoryReason(),
                 r.getReviewer(), r.getDecisionNote(), r.getExpiresAt(), r.isExpiredAt(now), r.getConsumedAt(),
-                r.getEscalatedBy(), r.getInspectionFindings());
+                r.getEscalatedBy(), r.getInspectionFindings(), audit == null ? null : audit.getRiskScore(),
+                audit == null ? null : audit.getRiskEngineScore(), audit == null ? null : audit.getRiskEngineAvailable());
     }
 }

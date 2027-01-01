@@ -1,5 +1,6 @@
 package com.agentshield.gateway;
 
+import com.agentshield.alerts.AlertPublisher;
 import com.agentshield.audit.AuditService;
 import com.agentshield.dto.EvaluationRequest;
 import com.agentshield.dto.EvaluationResponse;
@@ -83,6 +84,7 @@ public class GatewayService {
     private final ArgumentLimits argumentLimits;
     private final ContentInspector contentInspector;
     private final ArgumentPreviewBuilder argumentPreviewBuilder;
+    private final AlertPublisher alertPublisher;
 
     @Autowired
     public GatewayService(PermissionEngine permissionEngine, PolicyEngine policyEngine, AuditService auditService,
@@ -90,7 +92,8 @@ public class GatewayService {
                           RiskAssessmentService riskAssessmentService, ReviewRequestService reviewRequestService,
                           TrajectoryService trajectoryService, DecisionTokenService decisionTokenService,
                           ArgumentLimits argumentLimits, ContentInspector contentInspector,
-                          ArgumentPreviewBuilder argumentPreviewBuilder) {
+                          ArgumentPreviewBuilder argumentPreviewBuilder, AlertPublisher alertPublisher) {
+        this.alertPublisher = alertPublisher;
         this.argumentLimits = argumentLimits;
         this.contentInspector = contentInspector;
         this.argumentPreviewBuilder = argumentPreviewBuilder;
@@ -128,7 +131,8 @@ public class GatewayService {
             // Permission denial is authoritative: the Risk Engine is never called.
             PolicyEvaluationResult denial = authorizationDenial(authorization);
             auditService.recordEvaluation(request, requestId, denial, authorization, timestamp);
-            return buildResponse(requestId, request, denial, authorization, null, null, null, null, null, timestamp);
+            return alerted(buildResponse(requestId, request, denial, authorization, null, null, null, null, null,
+                    timestamp), request, caller, null);
         }
 
         // 1b. Content inspection of the resource and any arguments. A secret is a final DENY, like a policy DENY.
@@ -137,8 +141,8 @@ public class GatewayService {
             PolicyEvaluationResult denial = inspectionDenial(inspection);
             auditService.recordEvaluation(request, storedResource(request), requestId, denial,
                     authorization, timestamp, null, EscalationSource.INSPECTION, inspection);
-            return withInspection(buildResponse(requestId, request, denial, authorization, null, null, null, null,
-                    null, timestamp), inspection);
+            return alerted(withInspection(buildResponse(requestId, request, denial, authorization, null, null, null,
+                    null, null, timestamp), inspection), request, caller, null);
         }
 
         // 2. Evaluate security policy rules for the authorized request. One snapshot: the result carries the policy
@@ -150,8 +154,8 @@ public class GatewayService {
             // not consulted.
             auditService.recordEvaluation(request, request.getResource(), requestId, policyResult, authorization,
                     timestamp, null, EscalationSource.NONE, inspection);
-            return withInspection(buildResponse(requestId, request, policyResult, authorization, null, null, null,
-                    null, null, timestamp), inspection);
+            return alerted(withInspection(buildResponse(requestId, request, policyResult, authorization, null, null,
+                    null, null, null, timestamp), inspection), request, caller, null);
         }
 
         // 2b. An inspection REVIEW (PII, prompt injection) raises a policy ALLOW to REVIEW. Escalate-only.
@@ -193,6 +197,7 @@ public class GatewayService {
         //    The review stores the same escalation attribution as the audit row (V11), and a redacted preview of
         //    the arguments for the approver (V17; never fails, never in the audit row or the agent's response).
         UUID reviewRequestId = null;
+        Instant reviewExpiresAt = null;
         if (finalDecision == DecisionType.REVIEW) {
             ReviewRequest reviewRequest = reviewRequestService.createReviewRequest(requestId, request,
                     policyResult.getResourceSensitivity(), riskAssessment.riskScore(), riskAssessment.riskTier(),
@@ -200,6 +205,7 @@ public class GatewayService {
                     authorization.agentId(), escalatedBy, inspection.findingsOrNull(), argsHash,
                     argumentPreviewBuilder.build(arguments));
             reviewRequestId = reviewRequest.getId();
+            reviewExpiresAt = reviewRequest.getExpiresAt();
         }
 
         EvaluationResponse response = buildResponse(requestId, request, finalResult, authorization,
@@ -214,6 +220,18 @@ public class GatewayService {
             response.setDecisionToken(decisionTokenService.issue(requestId, authorization.agentId(),
                     request.getTool(), request.getAction(), request.getResource(), DecisionSource.ALLOW, argsHash));
         }
+        return alerted(response, request, caller, reviewExpiresAt);
+    }
+
+    /**
+     * Publishes an alert for a REVIEW or DENY. It is sent in the background, and only after this transaction commits.
+     * The agent is the authenticated one, never the claimed agentId.
+     */
+    private EvaluationResponse alerted(EvaluationResponse response, EvaluationRequest request,
+                                       AuthenticatedAgent caller, Instant reviewExpiresAt) {
+        alertPublisher.decision(request, caller, response.getDecision(), response.getReason(),
+                response.getEffectiveRiskScore(), response.getTimestamp(), response.getReviewRequestId(),
+                reviewExpiresAt);
         return response;
     }
 

@@ -27,7 +27,7 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
  * Spring Security configuration: three filter chains.
  *
  * 1. Gateway (/api/v1/gateway/**): agent API key, ROLE_AGENT. Stateless. Unchanged by Phase L1.
- * 2. Console (/api/v1/agents|tools|permissions|reviews|audit|policies|operators|admin-audit|auth/**): either
+ * 2. Console (/api/v1/agents|tools|permissions|reviews|audit|policies|operators|admin-audit|alerts|auth/**): either
  *    a. the break-glass X-Admin-API-Key header, exactly as before Phase L1 (ROLE_ADMIN, no session, no CSRF), or
  *    b. an operator session (server-side HttpSession cookie) created by POST /api/v1/auth/login, with the
  *       operator's role (ROLE_ADMIN | ROLE_REVIEWER | ROLE_VIEWER).
@@ -37,7 +37,7 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
  *
  * Role rules (enforced here, the console only mirrors them):
  *   VIEWER   = every GET;  REVIEWER = VIEWER + POST /reviews/{id}/start|approve|reject;
- *   ADMIN    = everything (agents, tools, grants, policies incl. dry-run, operators, admin audit log).
+ *   ADMIN    = everything (agents, tools, grants, policies incl. dry-run, operators, admin audit log, alert channels).
  *
  * CSRF (cookie-to-header: XSRF-TOKEN cookie, X-XSRF-TOKEN header) is required on unsafe methods for any request
  * that has a session and for every /api/v1/auth/** call (login CSRF). It is not required with the admin-key header:
@@ -52,7 +52,7 @@ public class SecurityConfig {
             "/api/v1/agents/**", "/api/v1/tools/**", "/api/v1/permissions/**", "/api/v1/reviews/**",
             "/api/v1/audit/**", "/api/v1/policies", "/api/v1/policies/**",
             "/api/v1/operators", "/api/v1/operators/**", "/api/v1/admin-audit", "/api/v1/admin-audit/**",
-            "/api/v1/auth/**"};
+            "/api/v1/alerts", "/api/v1/alerts/**", "/api/v1/auth/**"};
 
     private static final String AUTH_PREFIX = "/api/v1/auth/";
 
@@ -123,7 +123,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/setup-status", "/api/v1/auth/csrf").permitAll()
                         .requestMatchers("/api/v1/auth/**").authenticated()
                         .requestMatchers("/api/v1/operators", "/api/v1/operators/**",
-                                "/api/v1/admin-audit", "/api/v1/admin-audit/**").hasRole("ADMIN")
+                                "/api/v1/admin-audit", "/api/v1/admin-audit/**",
+                                "/api/v1/alerts", "/api/v1/alerts/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/reviews/*/start", "/api/v1/reviews/*/approve",
                                 "/api/v1/reviews/*/reject").hasAnyRole("REVIEWER", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/**").hasAnyRole("VIEWER", "REVIEWER", "ADMIN")

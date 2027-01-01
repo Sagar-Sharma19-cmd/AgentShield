@@ -114,6 +114,7 @@ docker compose down     # remove the containers; the database is kept
 Good to know:
 
 - If a required secret is missing or empty, Compose stops and names the variable.
+- Optional: `scripts/setup-alerts.sh telegram` or `email` sends alerts to your phone or inbox ([`docs/alerts.md`](docs/alerts.md)).
 - Keep `.env`. PostgreSQL stores its password when the volume is first created, so a new `.env` does not open an
   existing database, and a new pepper invalidates every agent key. To keep a database created earlier with the old
   default password, create `.env` by hand with that same password.
@@ -210,6 +211,7 @@ Setup, configuration and limits: [`docs/mcp-proxy.md`](docs/mcp-proxy.md#github)
 | M2 | 🟡 Built, partly verified on the real GitHub API | GitHub through the MCP proxy: the official GitHub MCP server, limited to one repository. Reads are allowed, writes wait for approval, delete and merge are denied. On the real API, list issues, create issue with approval, `.env` read denied and delete denied were verified (1 Jan 2027); the other tools only with a fake server. See [GitHub demo](#github-demo-through-the-mcp-proxy). Cooperative |
 | P1 | ✅ Complete | Policies as code: versioned YAML policies in the database (V15), admin API to draft, dry-run, activate and roll back without a restart, guard-rail invariants, fail-safe bundled default, policy version and rule id on every audit row. Seed version 1 = the original rules. See `docs/policies.md`. No console UI yet |
 | L1 | ✅ Complete | Operator login: accounts with roles (Viewer, Reviewer, Admin), server-side sessions with CSRF protection, one-time first-admin setup, hash-chained admin log (V16). See `docs/operator-login.md` |
+| Alerts | 🟡 Built, not yet tried with the real services | Telegram and email alerts for held reviews, denials, withheld output and redacted prompt injection: redacted, sent after commit, each channel isolated and flood-limited. Tested with fake servers only. See `docs/alerts.md` |
 | Phase 7 | ✅ Complete | Full local stack with Docker Compose: PostgreSQL, risk engine, backend and console, with health checks. Local use only, not a production deployment |
 
 ---
@@ -229,7 +231,7 @@ AgentShield/
 ├── ci/jenkins/         # Local Jenkins setup, registry and staging scripts for the guarded Jenkinsfile
 ├── Jenkinsfile         # Real CI/CD pipeline guarded by AgentShield (E2)
 ├── docs/               # Architecture and design documentation
-├── scripts/            # .env creation (init-env.sh), demo and agent setup scripts
+├── scripts/            # .env creation (init-env.sh), alert setup (setup-alerts.sh), demo and agent setup scripts
 ├── tests/              # Organised test suites
 ├── .env.example        # Template for .env (no secrets)
 ├── docker-compose.yml  # Local multi-service orchestration
@@ -302,6 +304,7 @@ until you call `POST /api/v1/agents/{id}/rotate-key`. See [Database Migrations](
 
 - [`docs/architecture.md`](docs/architecture.md) — System architecture overview (including Trajectory Analysis)
 - [`docs/mcp-proxy.md`](docs/mcp-proxy.md) — MCP proxy: filesystem and GitHub setup, configuration and limits
+- [`docs/alerts.md`](docs/alerts.md) — Telegram and email alerts: setup, content, limits
 - [`docs/threat-model.md`](docs/threat-model.md) — Threat model and attack scenarios
 - [`docs/api-design.md`](docs/api-design.md) — REST API contract
 - [`docs/risk-engine.md`](docs/risk-engine.md) — Risk scoring design

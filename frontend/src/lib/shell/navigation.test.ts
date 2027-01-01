@@ -90,7 +90,7 @@ describe("badgeCountLabel", () => {
 });
 
 describe("navItemsForRole (Phase L1)", () => {
-  it("shows Settings (Users, Admin log) only to ADMIN", () => {
+  it("shows Settings (Users, Alerts, Admin log) only to ADMIN", () => {
     expect(navItemsForRole("ADMIN")).toEqual([...NAV_ITEMS, ...SETTINGS_NAV_ITEMS]);
     expect(navItemsForRole("REVIEWER")).toEqual([...NAV_ITEMS]);
     expect(navItemsForRole("VIEWER")).toEqual([...NAV_ITEMS]);

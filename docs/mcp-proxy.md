@@ -124,11 +124,12 @@ to review.
 3. **DENY.** The call returns `isError: true` with `Blocked by AgentShield: <reason>`, the redacted finding
    previews, and the request id. The server is not called.
 4. **REVIEW.** The proxy polls the review every 3 s, up to the wait time, and sends MCP progress notifications when
-   the client asked for them.
+   the client asked for them. Held, waiting and progress messages include the gateway's reason. It names what was found
+   and where (`an email address at arguments.content`), never the value.
    - **APPROVED:** the proxy claims the review (checking that the approved tool, action and resource match),
      redeems it, and runs the call.
    - **REJECTED or expired:** the call is blocked.
-   - **Still pending:** the call returns `Held for human review <id>. Approve it in the AgentShield console, then ask
+   - **Still pending:** the call returns `Held for human review <id>. Reason: <reason> Approve it in the AgentShield console, then ask
      me to retry this exact action.`
 
    The proxy keeps an in-memory map from sha256(tool, action, canonical resource, canonical arguments) to the review
@@ -137,7 +138,7 @@ to review.
    - **APPROVED:** it is claimed and the call runs.
    - **REJECTED or expired:** the call is blocked.
    - **Still PENDING or IN_REVIEW:** the call returns at once with `Still waiting for human review <id> (status:
-     <status>, expires <time>). Approve it in the AgentShield console, then ask me to retry.`
+     <status>, expires <time>). Reason: <reason> Approve it in the AgentShield console, then ask me to retry.`
 
    Only a call's first attempt waits. The default wait is 45 s because some MCP clients time a tool call out at
    about 60 s.

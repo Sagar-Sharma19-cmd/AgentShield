@@ -383,8 +383,8 @@ Statuses: passed, decided here, checked with no change, not reached, not recorde
     once `expiresAt` passes, so it does not move them; the timeline shows what it means.
   - Expired: PENDING + IN_REVIEW with `expired=true`. Never actionable.
   - A count shows "–" until all of its lists have loaded.
-- **Queue rows**: action + tool, resource (mono, truncated, full value on hover), agent, age, effective score +
-  tier badge, status badge, the signal that escalated it (`lib/reviews/signal.ts`, same gate icons as the
+- **Queue rows**: action + tool, resource (mono, truncated, full value on hover), agent, age, headline score +
+  tier badge (with the number of content findings), status badge, the signal that escalated it (`lib/reviews/signal.ts`, same gate icons as the
   Overview) and an expiry countdown (`lib/reviews/expiry.ts`): "expires in 12 min", a warning icon and tone under
   5 min, "expired 3 min ago" after. The exact time is in the sr-only text and the hover title. The page clock
   ticks every 30 s, so the text changes at most that often.
@@ -396,10 +396,14 @@ Statuses: passed, decided here, checked with no change, not reached, not recorde
 - **Keyboard** (`lib/reviews/queue-keys.ts`, built on `triageKey`): a listbox with one tab stop. J/K move, Enter
   opens, S starts (same mutation as the button), A/R only open the existing confirmation dialog. Decided or
   expired reviews explain why instead. Ignored while typing or while a dialog is open. A hint row shows the keys.
-- **Detail**: stamp (status, or "Expired" for an open review past expiry), title, resource, agent, effective
-  score and tier. Then "Why it needs review" (signal, recorded reason, trajectory factors, and `DecisionPath` from
-  the audit row), the timeline, actions, request facts with copy buttons, a link to the request in Activity, and
+- **Detail**: stamp (status, or "Expired" for an open review past expiry), title, resource, agent, headline
+  score, tier and source. Then "Why it needs review" (signal, recorded reason, and `DecisionPath` from the audit row),
+  "Where the risk score comes from", the timeline, actions, request facts with copy buttons, a link to the request in Activity, and
   the current grant. Actions that cannot be used are shown disabled with the reason (`lib/reviews/availability.ts`).
+- **Risk score** (`lib/reviews/scores.ts`, `review-risk.tsx`): policy, Risk Engine and session history are shown
+  separately. The headline is the highest of them, as in Activity, and names its source, so "Low risk" is never shown
+  when the policy score is higher. Findings have no score, so their number always stands next to the tier. Session
+  history reasons are translated to plain words; a sentence that is not known is shown as recorded.
 - **Timeline** (`lib/reviews/timeline.ts`): Created → In review → Decision → Agent claim. Each step is done /
   now / not yet / will not happen / expired, with an icon and a text label. The backend stores no start time, so
   In review has a time only while the review is IN_REVIEW (`updatedAt`).

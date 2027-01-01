@@ -222,6 +222,12 @@ export interface ReviewRequestResponse {
    * not run: the review predates content inspection (or, before V13.1, no arguments were sent).
    */
   inspectionFindings?: ContentFinding[] | null;
+  /** The policy's own score, which riskScore above leaves out. Display only. Null without an audit row. */
+  policyScore?: number | null;
+  /** The Risk Engine's own score. Null when it was not recorded (before V14). */
+  riskEngineScore?: number | null;
+  /** False when the engine did not answer and riskEngineScore is the fail-safe value. */
+  riskEngineAvailable?: boolean | null;
 }
 
 export type ArgumentsPreviewStatus = "AVAILABLE" | "NO_ARGUMENTS" | "UNAVAILABLE" | "DISABLED";
@@ -407,4 +413,31 @@ export interface AdminAuditPage {
   totalElements: number;
   totalPages: number;
   verification: ChainVerification | null;
+}
+
+// ---------------------------------------------------------------------------
+// Alert channels (Settings > Alerts)
+// ---------------------------------------------------------------------------
+
+export type AlertChannelState = "ON" | "OFF" | "MISCONFIGURED";
+
+/** GET /api/v1/alerts. Never holds a credential; recipient is masked. Counts are since the backend started. */
+export interface AlertChannelStatus {
+  id: string;
+  name: string;
+  state: AlertChannelState;
+  recipient: string | null;
+  problem: string | null;
+  lastSentAt: string | null;
+  lastFailureAt: string | null;
+  lastError: string | null;
+  sent: number;
+  failed: number;
+}
+
+/** POST /api/v1/alerts/{id}/test */
+export interface AlertTestResult {
+  id: string;
+  delivered: boolean;
+  message: string;
 }

@@ -116,6 +116,6 @@ class TrajectoryAttributionGatewayTest extends AbstractTrajectoryGatewayTest {
                 .orElseThrow(() -> new AssertionError("a REVIEW decision creates a review request"));
         assertEquals(auditFor(requestId).getEscalatedBy(), review.getEscalatedBy(), "same value as the audit row");
         assertEquals(expected, review.getEscalatedBy());
-        assertEquals(expected, ReviewRequestResponse.from(review, Instant.now()).escalatedBy());
+        assertEquals(expected, ReviewRequestResponse.from(review, Instant.now(), null).escalatedBy());
     }
 }

@@ -5,6 +5,8 @@ import type {
   AgentCreateResponse,
   AgentResponse,
   AgentStatus,
+  AlertChannelStatus,
+  AlertTestResult,
   AuditLogPageResponse,
   AuditLogResponse,
   AuditSearchParams,
@@ -194,4 +196,11 @@ export const adminAuditApi = {
       auth: consoleAuth(adminKey),
       searchParams: { page: params.page, size: params.size, verify: params.verify ? "true" : undefined },
     }),
+};
+
+export const alertChannelsApi = {
+  list: ({ adminKey }: AdminAuth) => apiRequest<AlertChannelStatus[]>("/alerts", { auth: consoleAuth(adminKey) }),
+
+  test: (id: string, { adminKey }: AdminAuth) =>
+    apiRequest<AlertTestResult>(`/alerts/${id}/test`, { method: "POST", auth: consoleAuth(adminKey) }),
 };
