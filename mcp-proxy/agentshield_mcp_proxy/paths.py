@@ -19,8 +19,16 @@ import os
 from dataclasses import dataclass
 
 
-class PathRejected(Exception):
-    """The path is invalid or outside the allowed root. The message is safe to show to the model."""
+class CallRejected(Exception):
+    """The proxy refuses the call before any gateway or downstream call. The message is safe to show and to log."""
+
+    hint = ""
+
+
+class PathRejected(CallRejected):
+    """The path is invalid or outside the allowed root."""
+
+    hint = " Only paths inside the allowed directory can be used."
 
 
 @dataclass(frozen=True)

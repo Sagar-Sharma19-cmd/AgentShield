@@ -1,0 +1,118 @@
+# AgentShield MCP proxy: the official GitHub MCP server (ghcr.io/github/github-mcp-server) behind AgentShield.
+# Setup: scripts/setup-github-mcp.sh owner/name. Behaviour and limits: docs/mcp-proxy.md, "GitHub".
+#
+# The image is pinned to release v2.4.2 by digest (multi-arch: amd64 and arm64). Tool and argument names below were read
+# from that release with tools/list (tests/fixtures/github-mcp-server-v2.4.2-tools.json). Read them again before
+# changing the version: a new argument could reach another repository.
+downstream:
+  command: docker
+  # "-e NAME" without a value: docker copies the token from its own environment, so it is never on the command line.
+  # {tools} is the list of tools mapped below; the server offers nothing else.
+  args:
+    - run
+    - -i
+    - --rm
+    - --read-only
+    - --cap-drop=ALL
+    - --security-opt=no-new-privileges
+    - -e
+    - GITHUB_PERSONAL_ACCESS_TOKEN
+    - ghcr.io/github/github-mcp-server:v2.4.2@sha256:ee8e77d5aef64020a222d95900fc91064259dfd683b71db315c79a618d8eec97
+    - stdio
+    - --tools={tools}
+  # Names only. Nothing else is added to the minimal default environment (HOME, LOGNAME, PATH, SHELL, TERM, USER).
+  passEnv: [GITHUB_PERSONAL_ACCESS_TOKEN]
+
+# The only repositories a call may name. Empty allows nothing. The setup script passes yours with --allow-repo.
+allowedRepos: []
+
+unmappedTools: hide               # not listed, and a call is rejected without asking the gateway or GitHub
+uninspectableOutput: withhold     # images, binary files and links never reach the model
+
+agentshield:
+  tool: github              # registered AgentShield tool (scripts/setup-github-mcp.sh registers it)
+  sessionPrefix: "mcp-"     # the console labels these sessions "MCP proxy"
+  reviewWaitSeconds: 45
+
+# The grant is READ and EXTERNAL_REQUEST only. Under the default policy READ is ALLOW and EXTERNAL_REQUEST is REVIEW.
+# An argument that is neither in the template nor in allowArguments is rejected. Left out on purpose:
+#   issue_write parent_owner/parent_repo/parent_issue_number, issue_read get_parent/get_sub_issues (other repositories);
+#   a fork as "user:branch" in create_pull_request.head (the ref kind rejects ":");
+#   get_file_contents sha (it silently overrides ref), create_or_update_file allow_symlink_write.
+tools:
+  # ---- READ
+  list_issues:
+    action: READ
+    resourceTemplate: "{owner}/{repo}/issues"
+    allowArguments: [after, direction, field_filters, fields, labels, orderBy, perPage, since, state]
+  issue_read:
+    action: READ
+    resourceTemplate:
+      argument: method
+      values:
+        get: "{owner}/{repo}/issues/{issue_number:int}"
+        get_comments: "{owner}/{repo}/issues/{issue_number:int}/comments"
+        get_labels: "{owner}/{repo}/issues/{issue_number:int}/labels"
+    allowArguments: [page, perPage]
+  get_file_contents:        # ends with the path, so the policy's .env, .pem and .key rules apply
+    action: READ
+    resourceTemplate: "{owner}/{repo}/contents/[{ref:ref}:][{path:path}]"
+    allowArguments: [fields]
+  list_commits:
+    action: READ
+    resourceTemplate: "{owner}/{repo}/commits/[{sha:ref}:][{path:path}]"
+    allowArguments: [author, fields, page, perPage, since, until]
+  list_pull_requests:
+    action: READ
+    resourceTemplate: "{owner}/{repo}/pulls"
+    allowArguments: [base, direction, fields, head, page, perPage, sort, state]
+  pull_request_read:
+    action: READ
+    resourceTemplate:
+      argument: method
+      values:
+        get: "{owner}/{repo}/pulls/{pullNumber:int}"
+        get_diff: "{owner}/{repo}/pulls/{pullNumber:int}/diff"
+        get_status: "{owner}/{repo}/pulls/{pullNumber:int}/status"
+        get_files: "{owner}/{repo}/pulls/{pullNumber:int}/files"
+        get_commits: "{owner}/{repo}/pulls/{pullNumber:int}/commits"
+        get_review_comments: "{owner}/{repo}/pulls/{pullNumber:int}/review-comments"
+        get_reviews: "{owner}/{repo}/pulls/{pullNumber:int}/reviews"
+        get_comments: "{owner}/{repo}/pulls/{pullNumber:int}/comments"
+        get_check_runs: "{owner}/{repo}/pulls/{pullNumber:int}/check-runs"
+    allowArguments: [after, page, perPage]
+
+  # ---- EXTERNAL_REQUEST: a human approves each one
+  issue_write:
+    action: EXTERNAL_REQUEST
+    resourceTemplate:
+      argument: method
+      values:
+        create: "{owner}/{repo}/issues/create"
+        update: "{owner}/{repo}/issues/{issue_number:int}/update"
+    allowArguments: [assignees, body, labels, milestone, state, state_reason, title, type]
+  add_issue_comment:
+    action: EXTERNAL_REQUEST
+    resourceTemplate: "{owner}/{repo}/issues/{issue_number:int}/comments"
+    allowArguments: [body]
+  create_branch:
+    action: EXTERNAL_REQUEST
+    resourceTemplate: "{owner}/{repo}/branches/{branch:ref}[:from:{from_branch:ref}]"
+  create_or_update_file:
+    action: EXTERNAL_REQUEST
+    resourceTemplate: "{owner}/{repo}/contents/{branch:ref}:{path:path}"
+    allowArguments: [content, message, sha]
+  create_pull_request:
+    action: EXTERNAL_REQUEST
+    resourceTemplate: "{owner}/{repo}/pulls/create/{base:ref}...{head:ref}"
+    allowArguments: [body, draft, reviewers, title]
+
+  # ---- Never granted, so the permission engine denies them (and the denial is audited)
+  delete_file:
+    action: DELETE
+    resourceTemplate: "{owner}/{repo}/contents/{branch:ref}:{path:path}"
+    allowArguments: [message]
+  merge_pull_request:
+    action: EXECUTE
+    resourceTemplate: "{owner}/{repo}/pulls/{pullNumber:int}/merge"
+    allowArguments: [commit_message, commit_title, expectedHeadSha, merge_method]

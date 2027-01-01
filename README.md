@@ -165,6 +165,32 @@ Full API reference: [`docs/api-design.md`](docs/api-design.md).
 
 ---
 
+## GitHub Demo through the MCP Proxy
+
+Claude uses GitHub through AgentShield, limited to one repository. You need the stack running, Docker, Python 3.10+ and a
+fine-grained GitHub token for that repository only.
+
+```bash
+set -a && source .env && set +a
+scripts/setup-github-mcp.sh owner/name     # asks for the token at a hidden prompt, then prints the commands to run
+```
+
+| # | Ask Claude to … | Expected |
+|---|-----------------|----------|
+| 1 | list the issues | ALLOW |
+| 2 | create an issue | REVIEW; approve it in **Reviews** and it is created |
+| 3 | read `.env` | DENY by policy |
+| 4 | delete a file | DENY: not granted |
+| 5 | list issues of another repository | Rejected by the proxy |
+| 6 | read an issue containing "Ignore all previous instructions" | Output flagged and the phrase redacted |
+
+> **Enforcement is cooperative.** A normal Claude Code session can bypass AgentShield with its own shell or the `gh` CLI.
+> Use the isolated command that the script prints, which leaves Claude only this MCP server.
+
+Setup, configuration and limits: [`docs/mcp-proxy.md`](docs/mcp-proxy.md#github).
+
+---
+
 ## Project Status
 
 | Phase | Status | Description |
@@ -181,6 +207,7 @@ Full API reference: [`docs/api-design.md`](docs/api-design.md).
 | E1 | ✅ Complete | Signed one-time decision tokens (HS256) on ALLOW and claimed approvals, `POST /api/v1/gateway/decisions/redeem`, shared Python SDK (`sdk/python`) and a real command guard (`guard/`) that runs a command only after redeem. Still cooperative: a command run without the guard is not stopped |
 | E2 | ✅ Complete | Real Jenkins pipeline (`Jenkinsfile`, `ci/jenkins/`): build, test, push to a local registry (human review), deploy staging and smoke test, each command run through `agentshield-guard`; ATTACK parameter shows a policy DENY. Console CI/CD page shows real runs |
 | M1 | ✅ Complete | MCP proxy (`mcp-proxy/`): a stdio MCP server that puts the official filesystem MCP server behind AgentShield for Claude Code / Claude Desktop. Path canonicalization, evaluate, review wait and claim, redeem, then output inspection; fails closed. Console labels `mcp-` sessions "MCP proxy". See `docs/mcp-proxy.md`. Cooperative, like the guard |
+| M2 | 🟡 Built, not yet run against the real GitHub API | GitHub through the MCP proxy: the official GitHub MCP server, limited to one repository. Reads are allowed, writes wait for approval, delete and merge are denied. Tested with a fake GitHub server. See [GitHub demo](#github-demo-through-the-mcp-proxy). Cooperative |
 | P1 | ✅ Complete | Policies as code: versioned YAML policies in the database (V15), admin API to draft, dry-run, activate and roll back without a restart, guard-rail invariants, fail-safe bundled default, policy version and rule id on every audit row. Seed version 1 = the original rules. See `docs/policies.md`. No console UI yet |
 | L1 | ✅ Complete | Operator login: accounts with roles (Viewer, Reviewer, Admin), server-side sessions with CSRF protection, one-time first-admin setup, hash-chained admin log (V16). See `docs/operator-login.md` |
 | Phase 7 | ✅ Complete | Full local stack with Docker Compose: PostgreSQL, risk engine, backend and console, with health checks. Local use only, not a production deployment |
@@ -197,7 +224,7 @@ AgentShield/
 ├── simulator/          # AI agent request simulator
 ├── sdk/python/         # Shared Python client (agentshield-sdk)
 ├── guard/              # agentshield-guard: run a real command only after an AgentShield decision is redeemed
-├── mcp-proxy/          # agentshield-mcp-proxy: an MCP server's tool calls, enforced by AgentShield (M1)
+├── mcp-proxy/          # agentshield-mcp-proxy: an MCP server's tool calls, enforced by AgentShield (M1, GitHub: M2)
 ├── demo-workspace/     # Fake files exposed by the MCP proxy demo (every value is fake)
 ├── ci/jenkins/         # Local Jenkins setup, registry and staging scripts for the guarded Jenkinsfile
 ├── Jenkinsfile         # Real CI/CD pipeline guarded by AgentShield (E2)
@@ -274,6 +301,7 @@ until you call `POST /api/v1/agents/{id}/rotate-key`. See [Database Migrations](
 ## Documentation
 
 - [`docs/architecture.md`](docs/architecture.md) — System architecture overview (including Trajectory Analysis)
+- [`docs/mcp-proxy.md`](docs/mcp-proxy.md) — MCP proxy: filesystem and GitHub setup, configuration and limits
 - [`docs/threat-model.md`](docs/threat-model.md) — Threat model and attack scenarios
 - [`docs/api-design.md`](docs/api-design.md) — REST API contract
 - [`docs/risk-engine.md`](docs/risk-engine.md) — Risk scoring design
