@@ -64,13 +64,61 @@ See [`docs/architecture.md`](docs/architecture.md) for the full model.
 | Component | Technology | Responsibility |
 |-----------|-----------|----------------|
 | `backend` | Java 17, Spring Boot 3, Maven | Security gateway — authorization, policy evaluation, risk escalation, human review and audit logging |
-| `frontend` | Next.js, TypeScript | Operator console (Overview, Activity, Reviews, Agents, Tools, CI/CD demo) |
+| `frontend` | Next.js, TypeScript | Operator console (Overview, Activity, Reviews, Agents, Tools, CI/CD, Settings) |
 | `risk-engine` | Python, FastAPI, Pydantic | Deterministic, rule-based risk scoring service (weighted factors, no ML). Called by the gateway as an escalation-only signal |
 | `simulator` | Python | Simulates AI-agent tool requests for testing and demonstration |
 | `docs` | Markdown | Architecture, threat model, API design, and research notes |
 | `tests` | JUnit, pytest, REST-Assured | Backend unit/integration tests and risk-engine tests |
 
-All components run locally via **Docker Compose**.
+`postgres`, `risk-engine`, `backend` and `frontend` run locally via **Docker Compose**.
+
+---
+
+## Docker Quick Start
+
+Needs Docker with Compose v2. Ports 3000, 8000, 8081 and 5434 must be free; all are bound to `127.0.0.1` only.
+
+```bash
+scripts/init-env.sh              # once: creates .env (mode 0600) with random secrets; never overwrites an existing .env
+docker compose up --build -d     # the first build downloads dependencies and takes several minutes
+docker compose ps                # wait until all four services are "healthy"
+```
+
+**Create the first admin.** While no operator exists, the backend writes a one-time setup token to its log:
+
+```bash
+docker compose logs --no-log-prefix backend | grep -A 2 "One-time setup token"
+```
+
+Open <http://localhost:3000/setup>, paste the token and choose a password of at least 12 characters, then sign in at
+<http://localhost:3000/login>. If the backend restarted, use the last token in the log; earlier ones no longer work.
+No token is printed once an operator exists. See [`docs/operator-login.md`](docs/operator-login.md).
+
+| Service | Address |
+|---------|---------|
+| Console | http://localhost:3000 |
+| Backend API | http://localhost:8081 |
+| Risk engine | http://localhost:8000 |
+| PostgreSQL | `localhost:5434` |
+
+**Stop:**
+
+```bash
+docker compose stop     # stop the containers; start again with: docker compose start
+docker compose down     # remove the containers; the database is kept
+```
+
+> ⚠️ **`docker compose down -v` deletes all data**: the database volume with every operator, agent, policy and audit
+> record. It cannot be undone.
+
+Good to know:
+
+- If a required secret is missing or empty, Compose stops and names the variable.
+- Keep `.env`. PostgreSQL stores its password when the volume is first created, so a new `.env` does not open an
+  existing database, and a new pepper invalidates every agent key. To keep a database created earlier with the old
+  default password, create `.env` by hand with that same password.
+- This setup is for one machine. Compose allows sign-in over plain HTTP because the console reaches the backend inside
+  the Docker network. Do not publish these ports on another interface without HTTPS.
 
 ---
 
@@ -133,8 +181,9 @@ Full API reference: [`docs/api-design.md`](docs/api-design.md).
 | E1 | ✅ Complete | Signed one-time decision tokens (HS256) on ALLOW and claimed approvals, `POST /api/v1/gateway/decisions/redeem`, shared Python SDK (`sdk/python`) and a real command guard (`guard/`) that runs a command only after redeem. Still cooperative: a command run without the guard is not stopped |
 | E2 | ✅ Complete | Real Jenkins pipeline (`Jenkinsfile`, `ci/jenkins/`): build, test, push to a local registry (human review), deploy staging and smoke test, each command run through `agentshield-guard`; ATTACK parameter shows a policy DENY. Console CI/CD page shows real runs |
 | M1 | ✅ Complete | MCP proxy (`mcp-proxy/`): a stdio MCP server that puts the official filesystem MCP server behind AgentShield for Claude Code / Claude Desktop. Path canonicalization, evaluate, review wait and claim, redeem, then output inspection; fails closed. Console labels `mcp-` sessions "MCP proxy". See `docs/mcp-proxy.md`. Cooperative, like the guard |
-| P1 | ✅ Complete (branch `feature/real-enforcement`) | Policies as code: versioned YAML policies in the database (V15), admin API to draft, dry-run, activate and roll back without a restart, guard-rail invariants, fail-safe bundled default, policy version and rule id on every audit row. Seed version 1 = the original rules. See `docs/policies.md`. No console UI yet |
-| Phase 7 | 🔲 Planned | Full Docker Compose local deployment |
+| P1 | ✅ Complete | Policies as code: versioned YAML policies in the database (V15), admin API to draft, dry-run, activate and roll back without a restart, guard-rail invariants, fail-safe bundled default, policy version and rule id on every audit row. Seed version 1 = the original rules. See `docs/policies.md`. No console UI yet |
+| L1 | ✅ Complete | Operator login: accounts with roles (Viewer, Reviewer, Admin), server-side sessions with CSRF protection, one-time first-admin setup, hash-chained admin log (V16). See `docs/operator-login.md` |
+| Phase 7 | ✅ Complete | Full local stack with Docker Compose: PostgreSQL, risk engine, backend and console, with health checks. Local use only, not a production deployment |
 
 ---
 
@@ -153,7 +202,9 @@ AgentShield/
 ├── ci/jenkins/         # Local Jenkins setup, registry and staging scripts for the guarded Jenkinsfile
 ├── Jenkinsfile         # Real CI/CD pipeline guarded by AgentShield (E2)
 ├── docs/               # Architecture and design documentation
+├── scripts/            # .env creation (init-env.sh), demo and agent setup scripts
 ├── tests/              # Organised test suites
+├── .env.example        # Template for .env (no secrets)
 ├── docker-compose.yml  # Local multi-service orchestration
 ├── .gitignore
 └── README.md
@@ -162,6 +213,9 @@ AgentShield/
 ---
 
 ## Running Locally
+
+To run everything in containers, use the [Docker Quick Start](#docker-quick-start). This section runs the backend and
+console from source, for development.
 
 The backend **refuses to start** without three secrets (each ≥ 32 characters), supplied as environment variables:
 
@@ -173,31 +227,25 @@ The backend **refuses to start** without three secrets (each ≥ 32 characters),
 | `AGENTSHIELD_TRAJECTORY_ENABLED` | Optional. Trajectory analysis kill switch, default `true`. `false` skips trajectory evaluation; existing decisions are unchanged by it (see [Trajectory Analysis](docs/architecture.md#trajectory-analysis)) |
 
 ```bash
-# Current: PostgreSQL in Docker + backend via Maven
-docker compose up -d postgres
+scripts/init-env.sh                    # once, if you have no .env yet
+docker compose up -d postgres          # only the database in Docker
+set -a && source .env && set +a        # secrets and the localhost addresses
 
-export AGENTSHIELD_API_KEY_PEPPER="$(openssl rand -base64 48)"   # keep stable across restarts
-export AGENTSHIELD_ADMIN_API_KEY="$(openssl rand -base64 48)"
-export AGENTSHIELD_DECISION_TOKEN_SECRET="$(openssl rand -base64 48)"
 cd backend && mvn spring-boot:run      # http://localhost:8081 — Flyway migrates the schema on startup
+cd frontend && npm ci && npm run dev   # http://localhost:3000 (second terminal, from the repository root)
+```
 
+```bash
 cd backend && mvn clean test package   # run the test suite (H2 + Flyway, no Docker or secrets needed)
 ```
+
+For the risk engine, run `docker compose up -d risk-engine`, or from source: in `risk-engine/`,
+`pip install -r requirements.txt`, then `uvicorn main:app --port 8000`. Without it the gateway fails safe and treats
+risk as HIGH.
 
 **Upgrading a database created before Flyway** (by an earlier version of this project): start once with
 `SPRING_FLYWAY_BASELINE_ON_MIGRATE=true`. Existing data is kept; existing agents have no API key
 until you call `POST /api/v1/agents/{id}/rotate-key`. See [Database Migrations](docs/architecture.md#database-migrations-flyway).
-
-Planned full stack:
-
-```bash
-# Start all services
-docker compose up --build
-
-# Backend will be available at:  http://localhost:8081
-# Frontend will be available at: http://localhost:3000
-# Risk engine will be at:        http://localhost:8000
-```
 
 ---
 

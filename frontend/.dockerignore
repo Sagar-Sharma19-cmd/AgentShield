@@ -1,0 +1,16 @@
+# Keep the build context small and free of local state and secrets.
+node_modules/
+.next/
+out/
+build/
+coverage/
+design-refs/
+next-env.d.ts
+*.tsbuildinfo
+*.log
+*.pem
+.DS_Store
+.env
+.env.*
+Dockerfile
+.dockerignore

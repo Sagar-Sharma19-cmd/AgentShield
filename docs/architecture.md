@@ -862,10 +862,17 @@ GET /api/v1/audit?agentId=&decision=&authorizationResult=&from=&to=&page=&size=
 
 ---
 
-## Deployment (Planned)
+## Deployment (local, Docker Compose)
 
-All services will be orchestrated with Docker Compose for local development.
-Each service will have its own `Dockerfile`.
+`docker compose up --build` runs PostgreSQL, the risk engine, the backend and the console on one machine (steps in the
+README, "Docker Quick Start"). There is no production deployment.
+
+- Each service has a health check; the backend starts after PostgreSQL and the risk engine are healthy, the console
+  after the backend. The three application images run as non-root (uid 10001).
+- All published ports are bound to `127.0.0.1`. Secrets come from `.env`; Compose refuses to start without them.
+- The console image fixes `BACKEND_URL` at build time, because Next.js resolves rewrites during `next build`.
+- The Next.js proxy calls the backend as `http://backend:8081`, a non-loopback host over plain HTTP, so the Compose
+  file sets `AGENTSHIELD_SESSION_ALLOW_PLAIN_HTTP=true` for the backend. The application default stays `false`.
 
 ---
 

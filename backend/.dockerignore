@@ -1,0 +1,14 @@
+# Keep the build context small and free of local state and secrets. The Dockerfile needs only pom.xml and src/.
+target/
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+*.iml
+*.log
+.DS_Store
+.env
+.env.*
+Dockerfile
+.dockerignore
