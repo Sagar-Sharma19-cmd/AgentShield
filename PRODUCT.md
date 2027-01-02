@@ -57,7 +57,9 @@ Never invent customers, pricing, testimonials, adoption figures or accuracy clai
   - Reviews (approve or reject with reviewer and note)
   - Agents (registration, one-time key display, lifecycle, grants)
   - Tools
-  - CI/CD pipeline page with real Jenkins runs
+  - Policies (view, edit, test, compare, activate, roll back)
+  - Pipelines page with real Jenkins runs
+  - Settings: Users, Alerts, Admin log
   - Live alerts
   - Public welcome/landing page at `/welcome`
 - **Agents and pipelines** call `POST /api/v1/gateway/evaluate`. The `agentshield-guard` CLI and the Python SDK redeem decision tokens before running a command. The simulator and `scripts/demo.sh` drive demos (see `docs/demo-guide.md`).
@@ -103,9 +105,9 @@ Enforcement is cooperative. A command run without the guard is not stopped.
 - Agent states: ACTIVE / SUSPENDED / REVOKED
 - Tool states: ACTIVE / DISABLED
 - Actions: READ / WRITE / DELETE / EXECUTE / EXTERNAL_REQUEST
-- "escalated by": NONE / RISK_ENGINE / TRAJECTORY
+- "escalated by": NONE / RISK_ENGINE / TRAJECTORY / INSPECTION
 
-**Stack (existing):** Next.js 16 App Router, React 19, Tailwind 4, shadcn/Radix, React Query, Recharts, next-themes, motion.
+**Stack (existing):** Next.js 16 App Router, React 19, Tailwind 4, shadcn/Radix, React Query, next-themes, motion.
 
 ## Brand Commitments
 

@@ -5,7 +5,7 @@ Status: foundation implemented (tokens in `frontend/src/app/globals.css`, motion
 plan. Unless a section says it is done, it has not been built.
 
 Scope: the operator console in `frontend/`. Stack: Next.js 16 App Router, React 19, Tailwind 4 (CSS-first
-tokens), shadcn/Radix, React Query, Recharts, next-themes, `motion` (`motion/react`).
+tokens), shadcn/Radix, React Query, next-themes, `motion` (`motion/react`).
 
 ---
 

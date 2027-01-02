@@ -161,14 +161,13 @@ test-results/
 surefire-reports/
 
 # UI/UX Pro Max skill (local tooling)
-.claude/skills/ui-ux-pro-max/
 .shared/ui-ux-pro-max/
 .agents/
 
 # AI tool setup (local only)
+.claude/
 .codex/
 .github/agents/
 .github/hooks/
 .github/skills/
-.claude/settings.local.json
 .impeccable/config.local.json
