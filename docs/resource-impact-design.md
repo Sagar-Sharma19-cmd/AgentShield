@@ -521,13 +521,16 @@ This is listed as a risk (section 13).
 > moves to V19. The M3.4 migrations move to V20–V22, in the same order and with the same dependencies. Nothing else
 > changes, and no M3.4 migration exists yet.
 
+> **No reservation (2 Jan 2027).** Migration numbers are no longer reserved. V20–V22 in this document are placeholders:
+> if M3.4 is built, its migrations take the next free numbers, in the same order.
+
 Rules for all three:
 - Additive only. No existing table is altered. No existing data is changed.
 - Portable across PostgreSQL and H2, using VARCHAR columns with CHECK constraints (the repository's
   existing convention), with no JSONB and no recursive SQL.
 - `DatabaseMigrationTest` is extended for each version.
 - Rollback with the flag OFF is safe, because the new tables are unused. Dropping a table is a
-  destructive change and requires explicit confirmation (CLAUDE.md section 35).
+  destructive change and requires explicit confirmation (CLAUDE.md, Data and migrations).
 
 ---
 
@@ -558,9 +561,9 @@ Rules for all three:
   limitation, not hidden.
 - Owner and description fields are free text. Operators must not put secrets in them. No automatic
   check exists in v1.
-- Admin changes to the inventory are **not audited** today, because there is no admin action audit
-  trail (CLAUDE.md, NOT IMPLEMENTED). An inventory change can change future decisions. This is a
-  real gap. See open question Q8.
+- An inventory change can change future decisions, so it must be audited. The hash-chained admin log
+  (`admin_audit_log`, V16) did not exist when this was written; inventory changes would have to be added
+  to it. See open question Q8.
 
 **Performance**
 - Per request, when the flag is ON: one lookup by the unique key, up to three edge queries (one per
@@ -664,8 +667,8 @@ These need an answer before the stage that depends on them.
 - **Q6.** Deleting a resource that still has relationships: reject with 409 (proposal), or cascade?
 - **Q7.** The wall-clock budget for the impact stage. No value is chosen. It must be measured before
   it is set.
-- **Q8.** Admin-action audit is absent today. Should it be a prerequisite for Stage 2, since inventory
-  changes alter future decisions without a trace?
+- **Q8.** Admin-action audit was absent when this was written; `admin_audit_log` (V16) exists now. Should
+  writing inventory changes to it be a prerequisite for Stage 2, since they alter future decisions?
 - **Q9.** Should `impact_assessments` store affected ids (proposed, for the admin drill-down), or only
   counts?
 

@@ -24,9 +24,10 @@ AgentShield Security Gateway
     ├─ Agent Identity      (does the claimed agentId match the key? is it ACTIVE?)
     ├─ Tool Registry       (WHAT tool? registered and ACTIVE?)
     ├─ Permission Engine   (is this agent explicitly allowed this action on this tool?)
+    ├─ Content Inspection  (secrets, personal data, injection phrases? pattern-based)
     ├─ Policy Evaluation   (is this resource/action dangerous?)
-    ├─ Risk Evaluation     (deterministic score; escalation only)     [implemented]
-    └─ Trajectory Analysis (session history; ALLOW→REVIEW only)       [implemented]
+    ├─ Risk Evaluation     (deterministic score; escalation only)
+    └─ Trajectory Analysis (session history; ALLOW→REVIEW only)
     │
     ▼
  ALLOW / REVIEW / DENY  ──►  Audit log (PostgreSQL)
@@ -35,7 +36,8 @@ AgentShield Security Gateway
 Protected Tool / API / Resource
 ```
 
-The agent never talks to protected tools directly. Every request goes through the gateway.
+The agent is meant to reach protected tools only through the gateway. Enforcement is cooperative: a command run without
+the guard or the MCP proxy is not stopped.
 
 ### Decision hierarchy
 
@@ -45,16 +47,20 @@ Authentication runs first, authorization runs **before** policy, and policy can 
 1. Claimed `agentId` is not the key's owner, or agent suspended → **DENY**
 2. Tool missing / disabled → **DENY**
 3. No enabled permission grant covering the action → **DENY**
-4. Authorized → PolicyEngine:
+4. Authorized → content inspection of the resource and arguments: a secret → **DENY**; personal data or a known
+   prompt-injection phrase → at least **REVIEW**
+5. Then the PolicyEngine, using the active versioned policy. With the default policy:
    - dangerous resource/action (secrets, production DELETE) → **DENY**
    - potentially risky (non-production DELETE, EXECUTE, external requests) → **REVIEW**
    - otherwise → **ALLOW**
-5. Final decision is not DENY → **Trajectory analysis**: a deterministic session-history signal from the
+6. Not DENY → **Risk Engine**: a deterministic score that can only make the decision stricter. If it is unavailable,
+   the risk is treated as HIGH.
+7. Final decision is not DENY → **Trajectory analysis**: a deterministic session-history signal from the
    last 10 requests of the same session. It can only change an ALLOW to **REVIEW**, and only at HIGH or
    CRITICAL tier. It never produces DENY. It is not machine learning.
 
 Every decision is audited with the agent, tool, authorization result and reason. Each audit row also
-records the trajectory signal and which stage (`NONE`, `RISK_ENGINE` or `TRAJECTORY`) changed the decision.
+records the trajectory signal and which stage (`NONE`, `RISK_ENGINE`, `TRAJECTORY` or `INSPECTION`) changed the decision.
 See [`docs/architecture.md`](docs/architecture.md) for the full model.
 
 ---
@@ -63,12 +69,16 @@ See [`docs/architecture.md`](docs/architecture.md) for the full model.
 
 | Component | Technology | Responsibility |
 |-----------|-----------|----------------|
-| `backend` | Java 17, Spring Boot 3, Maven | Security gateway — authorization, policy evaluation, risk escalation, human review and audit logging |
-| `frontend` | Next.js, TypeScript | Operator console (Overview, Activity, Reviews, Agents, Tools, CI/CD, Settings) |
+| `backend` | Java 17, Spring Boot 3, Maven | Security gateway — authorization, content inspection, policy evaluation, risk escalation, human review, alerts and audit logging |
+| `frontend` | Next.js, TypeScript | Operator console (Overview, Activity, Reviews, Agents, Tools, Policies, Pipelines, Settings) |
 | `risk-engine` | Python, FastAPI, Pydantic | Deterministic, rule-based risk scoring service (weighted factors, no ML). Called by the gateway as an escalation-only signal |
 | `simulator` | Python | Simulates AI-agent tool requests for testing and demonstration |
+| `sdk/python` | Python | Gateway client used by the guard, the MCP proxy and the simulator |
+| `guard` | Python | `agentshield-guard`: runs a real command only after its decision is redeemed |
+| `mcp-proxy` | Python | Puts an MCP server (filesystem or GitHub) behind AgentShield |
 | `docs` | Markdown | Architecture, threat model, API design, and research notes |
-| `tests` | JUnit, pytest, REST-Assured | Backend unit/integration tests and risk-engine tests |
+
+Each component keeps its own tests in its folder.
 
 `postgres`, `risk-engine`, `backend` and `frontend` run locally via **Docker Compose**.
 
@@ -202,11 +212,11 @@ Setup, configuration and limits: [`docs/mcp-proxy.md`](docs/mcp-proxy.md#github)
 | Phase 2b | ✅ Complete | Agent identity, tool registry & fine-grained agent-tool permissions (`PermissionEngine`) |
 | Phase 2c | ✅ Complete | Agent API key authentication, admin API protection, Flyway database migrations |
 | Phase 3 | ✅ Complete | Risk engine — deterministic Python/FastAPI scoring service, integrated into the Spring Boot gateway as an escalation-only risk signal |
-| Phase 4 | ✅ Complete | Frontend console — Next.js workspaces: Overview, Activity, Reviews, Agents, Tools, CI/CD demo, live alerts, light/dark theme |
-| Phase 5 | ✅ Complete | CI/CD agent simulator (`simulator/`) — 5 scenarios, mock tools only, executes a tool only on ALLOW and fails closed otherwise |
+| Phase 4 | ✅ Complete | Frontend console — Next.js workspaces: Overview, Activity, Reviews, Agents, Tools, Pipelines, live alerts, light/dark theme |
+| Phase 5 | ✅ Complete | CI/CD agent simulator (`simulator/`) — 7 scenarios, mock tools only, executes a tool only on ALLOW and fails closed otherwise |
 | Phase 6 | ✅ Complete | Deterministic trajectory analysis over the last 10 requests of a session, escalate-only, with a kill switch. Not ML, not calibrated against labelled data |
 | E1 | ✅ Complete | Signed one-time decision tokens (HS256) on ALLOW and claimed approvals, `POST /api/v1/gateway/decisions/redeem`, shared Python SDK (`sdk/python`) and a real command guard (`guard/`) that runs a command only after redeem. Still cooperative: a command run without the guard is not stopped |
-| E2 | ✅ Complete | Real Jenkins pipeline (`Jenkinsfile`, `ci/jenkins/`): build, test, push to a local registry (human review), deploy staging and smoke test, each command run through `agentshield-guard`; ATTACK parameter shows a policy DENY. Console CI/CD page shows real runs |
+| E2 | ✅ Complete | Real Jenkins pipeline (`Jenkinsfile`, `ci/jenkins/`): build, test, push to a local registry (human review), deploy staging and smoke test, each command run through `agentshield-guard`; ATTACK parameter shows a policy DENY. The console's Pipelines page shows real runs |
 | M1 | ✅ Complete | MCP proxy (`mcp-proxy/`): a stdio MCP server that puts the official filesystem MCP server behind AgentShield for Claude Code / Claude Desktop. Path canonicalization, evaluate, review wait and claim, redeem, then output inspection; fails closed. Console labels `mcp-` sessions "MCP proxy". See `docs/mcp-proxy.md`. Cooperative, like the guard |
 | M2 | 🟡 Built, partly verified on the real GitHub API | GitHub through the MCP proxy: the official GitHub MCP server, limited to one repository. Reads are allowed, writes wait for approval, delete and merge are denied. On the real API, list issues, create issue with approval, `.env` read denied and delete denied were verified (1 Jan 2027); the other tools only with a fake server. See [GitHub demo](#github-demo-through-the-mcp-proxy). Cooperative |
 | P1 | ✅ Complete | Policies as code: versioned YAML policies in the database (V15), admin API to draft, dry-run, activate and roll back without a restart, guard-rail invariants, fail-safe bundled default, policy version and rule id on every audit row. Seed version 1 = the original rules. See `docs/policies.md` |
@@ -222,7 +232,7 @@ Setup, configuration and limits: [`docs/mcp-proxy.md`](docs/mcp-proxy.md#github)
 ```
 AgentShield/
 ├── backend/            # Spring Boot security gateway
-├── frontend/           # Next.js dashboard
+├── frontend/           # Next.js operator console
 ├── risk-engine/        # Python FastAPI risk scoring service
 ├── simulator/          # AI agent request simulator
 ├── sdk/python/         # Shared Python client (agentshield-sdk)
@@ -233,9 +243,11 @@ AgentShield/
 ├── Jenkinsfile         # Real CI/CD pipeline guarded by AgentShield (E2)
 ├── docs/               # Architecture and design documentation
 ├── scripts/            # .env creation (init-env.sh), alert setup (setup-alerts.sh), demo and agent setup scripts
-├── tests/              # Organised test suites
 ├── .env.example        # Template for .env (no secrets)
 ├── docker-compose.yml  # Local multi-service orchestration
+├── CLAUDE.md           # Instructions for coding agents (AGENTS.md points here)
+├── PRODUCT.md          # Product context and terminology
+├── DESIGN.md           # Console design system
 ├── .gitignore
 └── README.md
 ```
@@ -247,7 +259,7 @@ AgentShield/
 To run everything in containers, use the [Docker Quick Start](#docker-quick-start). This section runs the backend and
 console from source, for development.
 
-The backend **refuses to start** without three secrets (each ≥ 32 characters), supplied as environment variables:
+The backend **refuses to start** without the first three variables below (each ≥ 32 characters):
 
 | Variable | Purpose |
 |----------|---------|
@@ -269,6 +281,8 @@ cd frontend && npm ci && npm run dev   # http://localhost:3000 (second terminal,
 cd backend && mvn clean test package   # run the test suite (H2 + Flyway, no Docker or secrets needed)
 ```
 
+Commands to test every other part: [`CLAUDE.md`](CLAUDE.md#test).
+
 For the risk engine, run `docker compose up -d risk-engine`, or from source: in `risk-engine/`,
 `pip install -r requirements.txt`, then `uvicorn main:app --port 8000`. Without it the gateway fails safe and treats
 risk as HIGH.
@@ -281,7 +295,7 @@ until you call `POST /api/v1/agents/{id}/rotate-key`. See [Database Migrations](
 
 ## Design Principles
 
-1. **The agent must never access protected tools directly** — all requests go through the gateway.
+1. **The agent should never access protected tools directly** — all requests are meant to go through the gateway.
 2. **Modular components** — each service has exactly one responsibility.
 3. **Security logic is separate from controllers.**
 4. **Database logic is separate from business logic.**
@@ -303,8 +317,12 @@ until you call `POST /api/v1/agents/{id}/rotate-key`. See [Database Migrations](
 
 ## Documentation
 
+Full index and reading order: [`docs/README.md`](docs/README.md).
+
 - [`docs/architecture.md`](docs/architecture.md) — System architecture overview (including Trajectory Analysis)
 - [`docs/mcp-proxy.md`](docs/mcp-proxy.md) — MCP proxy: filesystem and GitHub setup, configuration and limits
+- [`docs/policies.md`](docs/policies.md) — Policies as code: format, console, API and guard rails
+- [`docs/operator-login.md`](docs/operator-login.md) — Operator accounts, roles and sign-in
 - [`docs/alerts.md`](docs/alerts.md) — Telegram and email alerts: setup, content, limits
 - [`docs/threat-model.md`](docs/threat-model.md) — Threat model and attack scenarios
 - [`docs/api-design.md`](docs/api-design.md) — REST API contract
@@ -320,7 +338,7 @@ until you call `POST /api/v1/agents/{id}/rotate-key`. See [Database Migrations](
 ### Branch Strategy
 All development follows a feature-branch workflow off `main`:
 - `main`: Production-ready, stable baseline code.
-- `feature/*`: Dedicated branches for major functional milestones (e.g. `feature/core-gateway`, `feature/policy-engine`, `feature/risk-engine`).
+- `feature/*`, `fix/*`, `chore/*`: One branch per feature, fix or maintenance task (e.g. `feature/alerts`, `fix/ci-green`).
 
 ### Pull Request & CI Workflow
 1. Create a feature branch off `main`.
@@ -330,12 +348,13 @@ All development follows a feature-branch workflow off `main`:
    - **Risk Engine CI (`risk-engine-ci.yml`)**: Triggered on `risk-engine/**` changes; runs Python 3.11 / Pytest suite (`pytest`).
    - **Python Clients CI (`python-clients-ci.yml`)**: Triggered on `mcp-proxy/**`, `sdk/python/**`, `guard/**` and `demo-workspace/**` changes; runs the SDK, guard and MCP proxy tests.
    - **Security Checks (`security-checks.yml`)**: Runs on all PRs; performs open-source secret scanning and vulnerability checks via Trivy.
-4. Merge into `main` after all required status checks pass successfully.
+   The frontend and the simulator have no CI workflow yet; run their checks locally.
+4. Merge into `main` after the checks pass.
 
 ### Future CD Plan
-Continuous Deployment (CD) pipelines will be introduced once core gateway and risk engine functionalities stabilize:
+A local Jenkins pipeline already builds, pushes and deploys the risk engine to a local staging container (E2). Not built yet:
 - Automated multi-architecture Docker container builds.
-- Registry publishing and local/staging deployment orchestration.
+- Publishing to a remote registry and deploying to a hosted environment.
 
 ---
 
